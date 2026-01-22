@@ -850,8 +850,10 @@ ARM Macro Assembler    Page 14
 
 
 I.\RTE\_DAC_sin -I"E:\BaiduNetdiskDownload\Keil5 C51\ARM\PACK\ARM\CMSIS\5.0.1\C
-MSIS\Include" --predefine="__UVISION_VERSION SETA 524" --predefine="_RTE_ SETA 
-1" --list=startup_stm32f407xx.lst startup_stm32f407xx.s
+MSIS\Include" -I"E:\BaiduNetdiskDownload\Keil5 C51\ARM\PACK\Keil\STM32F4xx_DFP\
+2.15.0\Drivers\CMSIS\Device\ST\STM32F4xx\Include" --predefine="__UVISION_VERSIO
+N SETA 524" --predefine="_RTE_ SETA 1" --predefine="STM32F407xx SETA 1" --list=
+startup_stm32f407xx.lst startup_stm32f407xx.s
 
 
 
@@ -1955,4 +1957,4 @@ Symbol: __use_two_region_memory
       None
 Comment: __use_two_region_memory unused
 3 symbols
-447 symbols in table
+448 symbols in table

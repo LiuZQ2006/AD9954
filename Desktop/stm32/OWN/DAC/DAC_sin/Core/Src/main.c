@@ -18,8 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
-#include "dac.h"
-#include "dma.h"
+#include "spi.h"
 #include "tim.h"
 #include "usart.h"
 #include "gpio.h"
@@ -34,6 +33,16 @@
 /* USER CODE BEGIN PTD */
 #define Point_number 256
 #define PI   3.1415926
+#define Trans   0X3FFF  //0011 1111 1111 1111      ï¿½ï¿½ï¿½ï¿½14Î»
+#define ADtran  268435456.0
+#define Clock     72000000
+#define Fre_adre  0X4000   //0100 0000 0000 0000   01 hz
+#define Control   0X2100   //0010 0001 0000 0000    00control  
+#define init_pos  0X8000   //1000 0000 0000 0000      10 pos
+#define Work      0X2000   //0010 0000 0000 0000       
+#define Sine_Mode    0x2000  // ???:MODE=00, RESET=0
+#define Tri_Mode     0x2002  // ???:MODE=01
+#define Square_Mode  0x2028  // ??:MODE=10, OPBITEN=1
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -43,8 +52,7 @@
 
 /* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
-double x;
-uint32_t y[Point_number];
+uint32_t reg=4096;
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -61,13 +69,14 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-void sinf_init()
-{
-	for(int i=0;i<Point_number;i++)
-	{
-		x+=2.0*PI/256.0;
-		y[i]=(sinh(x)*2047+2048)/4095.0*3.3;
-	}
+void write_data(uint16_t data) {
+    uint8_t buffer[2];
+    buffer[0] = (data >> 8) & 0xFF;  // 
+    buffer[1] = data & 0xFF;         //  
+    
+    HAL_GPIO_WritePin(FSY_GPIO_Port, FSY_Pin, GPIO_PIN_RESET);
+    HAL_SPI_Transmit(&hspi1, buffer, 2, 10);  // 
+    HAL_GPIO_WritePin(FSY_GPIO_Port, FSY_Pin, GPIO_PIN_SET);
 }
 /* USER CODE END 0 */
 
@@ -79,7 +88,10 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
-
+	
+	uint32_t freg_reg=(uint32_t)(reg*ADtran)/Clock;
+	uint16_t Low_bit =freg_reg&Trans;
+	uint16_t High_bit =(freg_reg>>14)&Trans;
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -100,18 +112,18 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
-  MX_DMA_Init();
-  MX_DAC_Init();
   MX_TIM6_Init();
   MX_USART1_UART_Init();
-	sinf_init();
-	printf("ÕýÏÒ²¨ÒÑ³õÊ¼»¯");
-	HAL_DAC_Start(&hdac, DAC_CHANNEL_1);
-	HAL_DAC_Start_DMA(&hdac, DAC_CHANNEL_1,y,Point_number,DAC_ALIGN_12B_R);
-	printf("begin");
-	HAL_TIM_Base_Start(&htim6);
+  MX_SPI1_Init();
   /* USER CODE BEGIN 2 */
 
+	Low_bit|=Fre_adre;
+	High_bit |= Fre_adre;
+    write_data(0x2100);  // B28=1, RESET=1
+    write_data(Low_bit);   // FREQ0?14?
+    write_data(High_bit);  // FREQ0?14?
+    write_data(init_pos);  // PHASE0=0
+    write_data(Tri_Mode);  // MODE=00, RESET=0
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -148,7 +160,7 @@ void SystemClock_Config(void)
   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
   RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSI;
   RCC_OscInitStruct.PLL.PLLM = 8;
-  RCC_OscInitStruct.PLL.PLLN = 72;
+  RCC_OscInitStruct.PLL.PLLN = 75;
   RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV2;
   RCC_OscInitStruct.PLL.PLLQ = 4;
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
@@ -178,6 +190,16 @@ int fpute(uint16_t ch,FILE *f){
 	return ch;
 
 }
+ /*void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
+ {
+	 if(htim->Instance==TIM6)
+	 {
+		 j=j%Point_number;
+		 HAL_SPI_Transmit(&hspi1,y+j,1,50);
+			j++;
+		 
+	 }
+ }*/
 
 /* USER CODE END 4 */
 
