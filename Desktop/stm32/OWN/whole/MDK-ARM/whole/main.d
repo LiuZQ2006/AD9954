@@ -1,0 +1,41 @@
+whole\main.o: ../Core/Src/main.c
+whole\main.o: ../Core/Inc/main.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h
+whole\main.o: ../Core/Inc/stm32f4xx_hal_conf.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rcc.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_def.h
+whole\main.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f4xx.h
+whole\main.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f407xx.h
+whole\main.o: ../Drivers/CMSIS/Include/core_cm4.h
+whole\main.o: E:\BaiduNetdiskDownload\Keil5 C51\ARM\ARMCC\Bin\..\include\stdint.h
+whole\main.o: ../Drivers/CMSIS/Include/cmsis_version.h
+whole\main.o: ../Drivers/CMSIS/Include/cmsis_compiler.h
+whole\main.o: ../Drivers/CMSIS/Include/cmsis_armcc.h
+whole\main.o: ../Drivers/CMSIS/Include/mpu_armv7.h
+whole\main.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/system_stm32f4xx.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy/stm32_hal_legacy.h
+whole\main.o: E:\BaiduNetdiskDownload\Keil5 C51\ARM\ARMCC\Bin\..\include\stddef.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rcc_ex.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio_ex.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_exti.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_dma.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_dma_ex.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_cortex.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_dac.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_dac_ex.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_flash.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_flash_ex.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_flash_ramfunc.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pwr.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pwr_ex.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_spi.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h
+whole\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h
+whole\main.o: ../Core/Inc/dac.h
+whole\main.o: ../Core/Inc/dma.h
+whole\main.o: ../Core/Inc/spi.h
+whole\main.o: ../Core/Inc/tim.h
+whole\main.o: ../Core/Inc/gpio.h
+whole\main.o: E:\BaiduNetdiskDownload\Keil5 C51\ARM\ARMCC\Bin\..\include\math.h
