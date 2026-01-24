@@ -70,7 +70,7 @@ static void iir_init(IIRFilter *f, const float *b, const float *a);
 
 float x=0;
 
-float  freq = 10000.0f;      // ²¨µÄhz
+float  freq = 200000.0f;      // ²¨µÄhz
 float am_peak    =  3.0f;      // ²¨µÄÕñ·ù
 	 uint16_t Point;
 uint16_t y[4096];
@@ -97,7 +97,6 @@ int main(void)
 
   /* USER CODE BEGIN 1 */
 		Point =SIM_LEN;
-	 float a[3]={1.000000, -1.993653, 0.993673}, b[3]={0.000005, 0.000010, 0.000005};
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -124,7 +123,6 @@ int main(void)
   MX_SPI2_Init();
   MX_TIM6_Init();
   /* USER CODE BEGIN 2 */
-	iir_init(&filt, b,a);
 		saw_init(freq,am_peak);
 	HAL_DAC_Start_DMA( &hdac, DAC_CHANNEL_2, (uint32_t*)y,Point,DAC_ALIGN_12B_R);
 	HAL_TIM_Base_Start(&htim6); 
@@ -203,13 +201,14 @@ static inline float iir_process(IIRFilter *f, float x)
 
 void saw_init(float  freq,float am_peak)
 {
-	Point =100000/freq;
-	x=0;
+	
+	Point =1000000/freq;
+	for(int i=0;i<Point;i++)	y[i]=0;
 	HAL_TIM_Base_Stop(&htim6);
-	htim6.Instance->ARR = 10-1;
+	htim6.Instance->ARR = 2-1;
 	HAL_TIM_Base_Start(&htim6);
 
-	float step = (am_peak / 3.3f) * 4095.0f / (Point / 2);
+	float step = (am_peak/3.3) * 4095.0f / (Point / 2);
 
 for(int n = 0; n < Point; n++)
 {
@@ -279,4 +278,4 @@ void assert_failed(uint8_t *file, uint32_t line)
      ex: printf("Wrong parameters value: file %s on line %d\r\n", file, line) */
   /* USER CODE END 6 */
 }
-#endif /* USE_FULL_ASSERT */?????iir????????????? 
+#endif /* USE_FULL_ASSERT */
