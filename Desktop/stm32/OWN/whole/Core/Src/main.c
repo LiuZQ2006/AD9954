@@ -40,7 +40,7 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-#define SAMPLE_RATE        (1400000.0f)     // 采样率
+#define SAMPLE_RATE        (14000000.0f)     // 采样率
 #define SIM_LEN  			((int)(SAMPLE_RATE / freq));      // 点的个数
 #define IIR_ORDER    (2)         // IIR??????,??????(2nd-order)
 /* USER CODE END PD */
@@ -70,10 +70,10 @@ static void iir_init(IIRFilter *f, const float *b, const float *a);
 
 float x=0;
 
-float  freq = 1000.0f;      // 波的hz
+float  freq = 10000.0f;      // 波的hz
 float am_peak    =  3.0f;      // 波的振幅
 	 uint16_t Point;
-uint16_t y[40960];
+uint16_t y[4096];
 	IIRFilter filt; 
 /* USER CODE END PV */
 
@@ -203,20 +203,28 @@ static inline float iir_process(IIRFilter *f, float x)
 
 void saw_init(float  freq,float am_peak)
 {
-	Point =SIM_LEN;
+	Point =100000/freq;
 	x=0;
-	htim6.Init.Period = Point*freq-1;
-	if(am_peak<3.3){
-	for (int n = 0; n < Point; n++){
-			if(n<Point/2){
-			x+=am_peak/3.3*4096.0;
-			}
-			else if(n<Point&&n>Point/2){
-			x-=am_peak/3.3*4096.0;
-			}
-			y[n] = iir_process(&filt, x);
-		}
-	}
+	HAL_TIM_Base_Stop(&htim6);
+	htim6.Instance->ARR = 10-1;
+	HAL_TIM_Base_Start(&htim6);
+
+	float step = (am_peak / 3.3f) * 4095.0f / (Point / 2);
+
+for(int n = 0; n < Point; n++)
+{
+    if(n < Point/2)
+        x += step;
+    else
+        x -= step;
+
+    if(x < 0) x = 0;
+    if(x > 4095) x = 4095;
+
+    y[n] =x;
+}
+	y[Point-1] = y[0];
+
 }
 static void iir_init(IIRFilter *f, const float *b, const float *a)
 {
@@ -271,4 +279,4 @@ void assert_failed(uint8_t *file, uint32_t line)
      ex: printf("Wrong parameters value: file %s on line %d\r\n", file, line) */
   /* USER CODE END 6 */
 }
-#endif /* USE_FULL_ASSERT */
+#endif /* USE_FULL_ASSERT */?????iir????????????? 
