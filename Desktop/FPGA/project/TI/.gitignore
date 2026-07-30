@@ -1,0 +1,30 @@
+# Vivado build artifacts
+.Xil/
+TI.cache/
+TI.runs/
+TI.sim/
+TI.hw/
+TI.ip_user_files/
+TI.ioplanning/
+vivado.jou
+vivado.log
+vivado_*.backup.jou
+vivado_*.backup.log
+vivado_pid*.str
+*.jou
+*.log
+usage_statistics_webtalk.*
+.vivado/
+NEXYS4DDR_Demo*.runs/
+
+# Python
+__pycache__/
+*.pyc
+
+# Images (too large for git)
+*.png
+*.jpg
+
+# Temp files
+*.backup.jou
+*.backup.log

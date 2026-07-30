@@ -1,0 +1,23 @@
+set_property PACKAGE_PIN N18 [get_ports sys_clk]
+set_property IOSTANDARD LVCMOS33 [get_ports sys_clk]
+set_property PACKAGE_PIN G20 [get_ports sys_rst_n]
+set_property IOSTANDARD LVCMOS33 [get_ports sys_rst_n]
+set_property PACKAGE_PIN V10 [get_ports tx]
+set_property PACKAGE_PIN V11 [get_ports busy]
+set_property PACKAGE_PIN V18 [get_ports ad_clk]
+set_property IOSTANDARD LVCMOS33 [get_ports ad_clk]
+set_property IOSTANDARD LVCMOS33 [get_ports busy]
+set_property IOSTANDARD LVCMOS33 [get_ports tx]
+
+set_property PACKAGE_PIN T11 [get_ports {ad_data[0]}]
+set_property PACKAGE_PIN T10 [get_ports {ad_data[1]}]
+set_property PACKAGE_PIN T12 [get_ports {ad_data[2]}]
+set_property PACKAGE_PIN U12 [get_ports {ad_data[3]}]
+set_property PACKAGE_PIN U13 [get_ports {ad_data[4]}]
+set_property PACKAGE_PIN V13 [get_ports {ad_data[5]}]
+set_property PACKAGE_PIN T14 [get_ports {ad_data[6]}]
+set_property PACKAGE_PIN T15 [get_ports {ad_data[7]}]
+set_property IOSTANDARD LVCMOS33 [get_ports {ad_data[*]}]
+
+create_clock -period 20.000 -name sys_clk [get_ports sys_clk]
+
