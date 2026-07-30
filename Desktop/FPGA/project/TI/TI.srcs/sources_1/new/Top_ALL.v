@@ -5,10 +5,15 @@
 module Top_ALL(
     input sys_clk,
     input sys_rst_n,
-    input [7:0] ad_data,   
+    input [7:0] ad_data,
     output   ad_clk,
+    // UART
     output   tx,
-    output   busy
+    output   busy,
+    // SPI 波形通道
+    output   spi_sclk,
+    output   spi_mosi,
+    output   spi_cs_n
     );
 
 
@@ -51,19 +56,33 @@ module Top_ALL(
     wire [7:0]  tx_byte;
     wire        tx_send;
 
+//SPI 波形通道
+    wire [7:0]  adc_sample;
+    wire        adc_sample_valid;
+    wire        adc_frame_start;
+    wire [7:0]  spi_tx_byte;
+    wire        spi_tx_send;
+    wire        spi_busy;
+    wire        spi_cs_ctrl;
+
 
     adc adc_inst
 (
     .sys_clk(sys_clk),   //时钟
     .sys_rst_n(sys_rst_n),   //复位信号，低电平有效
-    .ad_data(ad_data),  //AD输入数据  
+    .ad_data(ad_data),  //AD输入数据
     .s_axis_data_tready(s_axis_data_tready),
 
     .ad_clk(ad_clk),   //AD驱动时钟
     .data_out(data_out),
     .s_axis_data_tvalid(s_axis_data_tvalid),
     .s_axis_data_tlast(s_axis_data_tlast),
-    .frame_done(frame_done)
+    .frame_done(frame_done),
+
+    // SPI 波形接口
+    .adc_sample(adc_sample),
+    .adc_sample_valid(adc_sample_valid),
+    .adc_frame_start(adc_frame_start)
 );
 
     xfft_0 My_FFT (
@@ -111,7 +130,7 @@ Calculate MYCalculate(
     .clk(sys_clk),
     .rst_n(sys_rst_n),
 
-    // 来自 Calculate 的峰值数�?
+    // 来自 Calculate 的峰值数�??
     .frame_complete(frame_complete),
     .bin1(Top_bin1),
     .bin2(Top_bin2),
@@ -135,8 +154,34 @@ Calculate MYCalculate(
     .tx_byte(tx_byte),       // 待发字节
     .tx_send(tx_send),       // 脉冲: 发一个字�?
     .tx(tx),            // TX 引脚
-    .busy(busy)           // �?: 正在发�??
+    .busy(busy)           // 1: 正在发�??
 );
+
+    //==== SPI 波形通道 =============================================
+    adc_spi_packer adc_spi_packer_inst (
+        .clk          (sys_clk),
+        .rst_n        (sys_rst_n),
+        .adc_sample   (adc_sample),
+        .adc_valid    (adc_sample_valid),
+        .frame_start  (adc_frame_start),
+        .spi_tx_byte  (spi_tx_byte),
+        .spi_tx_send  (spi_tx_send),
+        .spi_busy     (spi_busy),
+        .spi_cs_ctrl  (spi_cs_ctrl)
+    );
+
+    spi_master_tx spi_master_tx_inst (
+        .clk      (sys_clk),
+        .rst_n    (sys_rst_n),
+        .tx_byte  (spi_tx_byte),
+        .tx_send  (spi_tx_send),
+        .tx_done  (),
+        .busy     (spi_busy),
+        .cs_ctrl  (spi_cs_ctrl),
+        .sclk     (spi_sclk),
+        .mosi     (spi_mosi),
+        .cs_n     (spi_cs_n)
+    );
 
 
 endmodule

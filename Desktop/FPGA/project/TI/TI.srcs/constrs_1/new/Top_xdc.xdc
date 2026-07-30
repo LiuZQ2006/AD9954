@@ -21,3 +21,10 @@ set_property IOSTANDARD LVCMOS33 [get_ports {ad_data[*]}]
 
 create_clock -period 20.000 -name sys_clk [get_ports sys_clk]
 
+
+set_property PACKAGE_PIN U5 [get_ports spi_sclk]
+set_property PACKAGE_PIN T5 [get_ports spi_mosi]
+set_property PACKAGE_PIN V7 [get_ports spi_cs_n]
+set_property IOSTANDARD LVCMOS33 [get_ports spi_cs_n]
+set_property IOSTANDARD LVCMOS33 [get_ports spi_mosi]
+set_property IOSTANDARD LVCMOS33 [get_ports spi_sclk]
