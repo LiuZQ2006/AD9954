@@ -25,11 +25,12 @@ module draw_wave (
 
     //============================================================
     // Stage1: col → 小数索引 (整数+分数)
-    // idx_scaled = col * total_pts * 256 / 800
+    // 波形可见区 col≥240(560列), 映射到 buffer[0:total_pts-1]
     //============================================================
-    wire [23:0] col_ext    = {14'd0, col};
-    wire [31:0] idx_temp   = col_ext * {18'd0, total_pts};       // ≤ 799×512 ≈ 409k, 19bit
-    wire [31:0] idx_scaled = (idx_temp * 10'd256) / 24'd800;     // 分数×256
+    wire [9:0]  wave_col   = (col >= 10'd240) ? (col - 10'd240) : 10'd0;
+    wire [23:0] col_ext    = {14'd0, wave_col};
+    wire [31:0] idx_temp   = col_ext * {18'd0, total_pts};       // ≤ 559×512 ≈ 286k
+    wire [31:0] idx_scaled = (idx_temp * 10'd256) / 20'd560;     // 分数×256, 560可见列
     wire [13:0] idx_int    = idx_scaled[21:8];                    // 整数部分
     wire [7:0]  idx_frac   = idx_scaled[7:0];                    // 分数(0-255)
 

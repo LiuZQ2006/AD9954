@@ -30,44 +30,30 @@ module adc_spi_packer (
 );
 
     //============================================================
-    // BRAM: 双缓冲 2×512×8bit (分布式RAM)
-    //   buffer_a/b: 交替写入/显示, 消除读写撕裂
+    // BRAM: 512 × 8bit (分布式RAM, 单缓冲)
     //============================================================
-    (* ram_style = "distributed" *) reg [7:0] buffer_a [0:511];
-    (* ram_style = "distributed" *) reg [7:0] buffer_b [0:511];
-    reg [9:0] wr_ptr;           // 写指针 0~511
+    (* ram_style = "distributed" *) reg [7:0] buffer [0:511];
+    reg [9:0] wr_ptr;       // 写指针 0~511
     reg       frame_active;
-    reg       frame_sent;        // 防止重复发送同一帧
-    reg       wr_buf_sel;        // 当前写入哪个buffer: 0=a, 1=b
-    reg       display_sel;       // 当前显示哪个buffer: 0=a, 1=b
-
-    // 写缓冲选择: 写到非显示buffer
-    wire wr_to_b = (wr_buf_sel == 1'b1);
+    reg       frame_sent;    // 防止重复发送同一帧
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             wr_ptr       <= 10'd0;
             frame_active <= 1'b0;
             frame_sent   <= 1'b0;
-            display_sel  <= 1'b0;
-            wr_buf_sel   <= 1'b0;
         end else begin
             if (frame_start) begin
                 wr_ptr       <= 10'd0;
                 frame_active <= 1'b1;
                 frame_sent   <= 1'b0;
-                wr_buf_sel   <= ~display_sel;   // 写到当前非显示buffer
             end else if (frame_active && adc_valid && wr_ptr < 10'd512) begin
-                if (wr_to_b) buffer_b[wr_ptr] <= adc_sample;
-                else         buffer_a[wr_ptr] <= adc_sample;
-                wr_ptr <= wr_ptr + 1;
+                buffer[wr_ptr] <= adc_sample;
+                wr_ptr         <= wr_ptr + 1;
             end
 
-            // 收满512点: 交换显示buffer (新填满→显示)
-            if (wr_ptr == 10'd511 && adc_valid) begin
-                display_sel   <= wr_buf_sel;
-                frame_active  <= 1'b0;
-            end
+            if (wr_ptr == 10'd511 && adc_valid)
+                frame_active <= 1'b0;
         end
     end
 
@@ -114,7 +100,7 @@ module adc_spi_packer (
                     spi_cs_ctrl <= 1'b1;
                     if (!spi_busy && !spi_tx_send) begin
                         state       <= SEND_DATA;
-                        spi_tx_byte <= display_sel ? buffer_b[0] : buffer_a[0];
+                        spi_tx_byte <= buffer[0];
                         spi_tx_send <= 1'b1;
                         rd_ptr      <= 10'd1;
                     end
@@ -124,7 +110,7 @@ module adc_spi_packer (
                     spi_cs_ctrl <= 1'b1;
                     if (!spi_busy && !spi_tx_send) begin
                         if (rd_ptr < 10'd512) begin
-                            spi_tx_byte <= display_sel ? buffer_b[rd_ptr] : buffer_a[rd_ptr];
+                            spi_tx_byte <= buffer[rd_ptr];
                             spi_tx_send <= 1'b1;
                             rd_ptr      <= rd_ptr + 1;
                         end else begin
@@ -155,15 +141,15 @@ module adc_spi_packer (
         end
     end
 
-    // LCD 波形双口读取 (从显示buffer读, 寄存器输出消除毛刺)
+    // LCD 波形双口读取 (寄存器输出, 消除读写冲突毛刺)
     reg [7:0] lcd_rd_data_a_r, lcd_rd_data_b_r;
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             lcd_rd_data_a_r <= 8'd0;
             lcd_rd_data_b_r <= 8'd0;
         end else begin
-            lcd_rd_data_a_r <= display_sel ? buffer_b[lcd_rd_addr_a] : buffer_a[lcd_rd_addr_a];
-            lcd_rd_data_b_r <= display_sel ? buffer_b[lcd_rd_addr_b] : buffer_a[lcd_rd_addr_b];
+            lcd_rd_data_a_r <= buffer[lcd_rd_addr_a];
+            lcd_rd_data_b_r <= buffer[lcd_rd_addr_b];
         end
     end
     assign lcd_rd_data_a = lcd_rd_data_a_r;
