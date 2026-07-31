@@ -8,8 +8,8 @@ module draw_text (
     input  wire [21:0] mag1, mag2, mag3,
     output wire [15:0] rgb565
 );
-    wire [5:0] char_x = col[9:4]; wire [5:0] char_y = row[9:5];   // 16px字, 32px格
-    wire [3:0] col_lsb = col[3:0]; wire [4:0] row_lsb = row[4:0];
+    wire [5:0] char_x = col[9:4]; wire [5:0] slot_y = row[9:4];   // 16px槽, 32px字占2槽
+    wire [3:0] col_lsb = col[3:0]; wire [4:0] row_lsb = row[4:0];  // 32px字高
 
     // 数�?�计�??
     wire [12:0] f_khz = bin1[13:1];
@@ -76,13 +76,17 @@ module draw_text (
     assign l5[0]="M";assign l5[1]="o";assign l5[2]="d";assign l5[3]="e";assign l5[4]=":";
     assign l5[5]="3";assign l5[6]="T";
 
-    // 16×16点阵, 紧凑行距
-    wire [5:0] line = (char_y==6'd0)?6'd0:(char_y==6'd1)?6'd1:(char_y==6'd2)?6'd2:
-                      (char_y==6'd3)?6'd3:(char_y==6'd4)?6'd4:(char_y==6'd5)?6'd5:6'd63;
+    // 16×32点阵, 48px行距(16px间距), 紧凑协调
+    wire [2:0] line = ((slot_y==6'd0)||(slot_y==6'd1)) ? 3'd0 :     // Freq  row 0-31
+                      ((slot_y==6'd3)||(slot_y==6'd4)) ? 3'd1 :     // Urms  row 48-79
+                      ((slot_y==6'd6)||(slot_y==6'd7)) ? 3'd2 :     // P1    row 96-127
+                      ((slot_y==6'd9)||(slot_y==6'd10))? 3'd3 :     // P2    row 144-175
+                      ((slot_y==6'd12)||(slot_y==6'd13))?3'd4 :     // P3    row 192-223
+                      ((slot_y==6'd15)||(slot_y==6'd16))?3'd5 : 3'd7; // Mode row 240-271
     wire [7:0] ascii = (line==0)?l0[char_x]:(line==1)?l1[char_x]:(line==2)?l2[char_x]:
                        (line==3)?l3[char_x]:(line==4)?l4[char_x]:(line==5)?l5[char_x]:" ";
     wire [7:0] rom_out;
-    char_rom u_rom(.ascii(ascii),.row_in({1'b0,row_lsb[3:1]}),.pixels(rom_out));
-    wire pixel_on = (row_lsb<5'd16) && rom_out[col_lsb[3:1]^3'd7];
+    char_rom u_rom(.ascii(ascii),.row_in({1'b0,row_lsb[4:2]}),.pixels(rom_out));
+    wire pixel_on = (row_lsb<6'd28) && rom_out[col_lsb[3:1]^3'd7];
     assign rgb565 = pixel_on ? 16'hFFFF : 16'h0000;
 endmodule
