@@ -8,9 +8,9 @@ module draw_ctrl (
     input  wire [15:0] wave_pixel, text_pixel, spec_pixel,
     output wire [15:0] rgb565
 );
-    wire left_col  = (col < 10'd230);                     // 左230列=文字(大字)
-    wire right_col = (col >= 10'd250);                    // 右550列=波形/频谱
-    wire gap_col   = (col >= 10'd230 && col < 10'd250);   // 20列间隙
+    wire left_col  = (col < 10'd180);                     // 左180列=文字
+    wire right_col = (col >= 10'd240);                    // 右560列=波形/频谱
+    wire gap_col   = (col >= 10'd180 && col < 10'd240);   // 60列空白间隙
     wire top_half  = (row < 10'd260);                     // 上半波形/下半频谱
 
     wire [15:0] pixel = gap_col   ? 16'h0000 :

@@ -52,23 +52,22 @@ module draw_spectrum (
                f3_1k =((f3_10%100)/10), f3_01k=(f3_10%10);
 
     //============================================================
-    // 幅值转换: mag→mVpp÷38=振幅mV (19倍运放, 峰峰值→幅度/2)
+    // 幅值转换: mag→mV→V (同draw_text的cal_upp)
     //============================================================
-    function [15:0] to_mv_pp(input [21:0] m);
+    function [15:0] to_mv(input [21:0] m);
         reg [31:0] p;
     begin
-        if (m < 22'd1720) to_mv_pp = 16'd0;
+        if (m < 22'd1720) to_mv = 16'd0;
         else begin
             p = (m * 32'd508) / 32'd25000;
-            to_mv_pp = (p >= 32'd35) ? (p[15:0] - 16'd35) : 16'd0;
+            to_mv = (p >= 32'd35) ? (p[15:0] - 16'd35) : 16'd0;
         end
     end
     endfunction
-    wire [15:0] v1_mv_pp=to_mv_pp(mag1), v2_mv_pp=to_mv_pp(mag2), v3_mv_pp=to_mv_pp(mag3);
-    wire [15:0] v1_mv=v1_mv_pp/16'd38, v2_mv=v2_mv_pp/16'd38, v3_mv=v3_mv_pp/16'd38;
-    wire [3:0] v1_k=v1_mv/1000, v1_h=(v1_mv%1000)/100, v1_t=(v1_mv%100)/10, v1_u=v1_mv%10;
-    wire [3:0] v2_k=v2_mv/1000, v2_h=(v2_mv%1000)/100, v2_t=(v2_mv%100)/10, v2_u=v2_mv%10;
-    wire [3:0] v3_k=v3_mv/1000, v3_h=(v3_mv%1000)/100, v3_t=(v3_mv%100)/10, v3_u=v3_mv%10;
+    wire [15:0] v1_mv=to_mv(mag1), v2_mv=to_mv(mag2), v3_mv=to_mv(mag3);
+    wire [3:0] v1_i=v1_mv/1000, v1_d1=(v1_mv%1000)/100, v1_d2=(v1_mv%100)/10;
+    wire [3:0] v2_i=v2_mv/1000, v2_d1=(v2_mv%1000)/100, v2_d2=(v2_mv%100)/10;
+    wire [3:0] v3_i=v3_mv/1000, v3_d1=(v3_mv%1000)/100, v3_d2=(v3_mv%100)/10;
 
     function [7:0] d2a; input [3:0] n; begin d2a=(n<=9)?(8'd48+n):8'd32; end endfunction
 
@@ -106,30 +105,27 @@ module draw_spectrum (
     wire [7:0] f2_ascii_k = (f2_idx==5)?"K":f2_ascii;
     wire [7:0] f3_ascii_k = (f3_idx==5)?"K":f3_ascii;
 
-    // 幅值文字 (row 288~319, c_y=9): "XXXXmV" 6字符 (振幅mV=÷38)
+    // 幅值文字 (row 288~319, c_y=9): "X.XXV" 5字符
     wire a_row    = (c_y == 6'd9);
-    wire a1_col   = (c_x >= 6'd15 && c_x <= 6'd20);  // 6 chars
-    wire a2_col   = (c_x >= 6'd25 && c_x <= 6'd30);
-    wire a3_col   = (c_x >= 6'd33 && c_x <= 6'd38);
-    wire [2:0] a1_idx = c_x[2:0] - 3'd7;
-    wire [2:0] a2_idx = c_x[2:0] - 3'd1;
+    wire a1_col   = (c_x >= 6'd16 && c_x <= 6'd20);  // 5 chars
+    wire a2_col   = (c_x >= 6'd26 && c_x <= 6'd30);
+    wire a3_col   = (c_x >= 6'd33 && c_x <= 6'd37);
+    wire [2:0] a1_idx = c_x[2:0] - 3'd0;
+    wire [2:0] a2_idx = c_x[2:0] - 3'd2;
     wire [2:0] a3_idx = c_x[2:0] - 3'd1;
 
-    wire [7:0] a1_ascii = (a1_idx==0)?((v1_k>0)?d2a(v1_k):" "):
-                          (a1_idx==1)?((v1_k>0||v1_h>0)?d2a(v1_h):" "):
-                          (a1_idx==2)?((v1_k>0||v1_h>0||v1_t>0)?d2a(v1_t):" "):
-                          (a1_idx==3)?d2a(v1_u):
-                          (a1_idx==4)?"m":"V";
-    wire [7:0] a2_ascii = (a2_idx==0)?((v2_k>0)?d2a(v2_k):" "):
-                          (a2_idx==1)?((v2_k>0||v2_h>0)?d2a(v2_h):" "):
-                          (a2_idx==2)?((v2_k>0||v2_h>0||v2_t>0)?d2a(v2_t):" "):
-                          (a2_idx==3)?d2a(v2_u):
-                          (a2_idx==4)?"m":"V";
-    wire [7:0] a3_ascii = (a3_idx==0)?((v3_k>0)?d2a(v3_k):" "):
-                          (a3_idx==1)?((v3_k>0||v3_h>0)?d2a(v3_h):" "):
-                          (a3_idx==2)?((v3_k>0||v3_h>0||v3_t>0)?d2a(v3_t):" "):
-                          (a3_idx==3)?d2a(v3_u):
-                          (a3_idx==4)?"m":"V";
+    wire [7:0] a1_ascii = (a1_idx==0)?d2a(v1_i):
+                          (a1_idx==1)?".":
+                          (a1_idx==2)?d2a(v1_d1):
+                          (a1_idx==3)?d2a(v1_d2):"V";
+    wire [7:0] a2_ascii = (a2_idx==0)?d2a(v2_i):
+                          (a2_idx==1)?".":
+                          (a2_idx==2)?d2a(v2_d1):
+                          (a2_idx==3)?d2a(v2_d2):"V";
+    wire [7:0] a3_ascii = (a3_idx==0)?d2a(v3_i):
+                          (a3_idx==1)?".":
+                          (a3_idx==2)?d2a(v3_d1):
+                          (a3_idx==3)?d2a(v3_d2):"V";
 
     // 选择当前像素的ASCII字符
     wire [7:0] ascii = (f_row && f1_col) ? f1_ascii_k :
