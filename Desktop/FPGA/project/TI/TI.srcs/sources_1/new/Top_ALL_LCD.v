@@ -111,6 +111,7 @@ module Top_ALL_LCD(
     wire [15:0] wave_pixel;
     draw_wave u_wave(.clk(sys_clk),.rst_n(sys_rst_n),.row(row),.col(col),
         .bin1(Top_bin1L),.mode(wave_mode),
+        .phase(Top_phaseL),    // 锁相稳定
         .bram_addr_a(bram_addr_a),.bram_addr_b(bram_addr_b),
         .bram_data_a(bram_data_a),.bram_data_b(bram_data_b),.rgb565(wave_pixel));
 
