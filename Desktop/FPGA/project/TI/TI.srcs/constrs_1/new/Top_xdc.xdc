@@ -30,6 +30,10 @@ set_property IOSTANDARD LVCMOS33 [get_ports spi_sclk]
 set_property IOSTANDARD LVCMOS33 [get_ports spi_mosi]
 set_property IOSTANDARD LVCMOS33 [get_ports spi_cs_n]
 
+# 按键 (模式切换: 1周期/3周期)
+set_property PACKAGE_PIN G15 [get_ports key_mode]
+set_property IOSTANDARD LVCMOS33 [get_ports key_mode]
+
 # LCD (40Pin FPC, RGB888: B[23:16] G[15:8] R[7:0])
 set_property PACKAGE_PIN T11 [get_ports {lcd_r[0]}]
 set_property PACKAGE_PIN T10 [get_ports {lcd_r[1]}]

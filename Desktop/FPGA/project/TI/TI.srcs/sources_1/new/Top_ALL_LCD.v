@@ -9,7 +9,9 @@ module Top_ALL_LCD(
     output spi_sclk, spi_mosi, spi_cs_n,
     // LCD
     output [7:0] lcd_r, lcd_g, lcd_b,
-    output lcd_vsync, lcd_hsync, lcd_de, lcd_pclk, lcd_bl
+    output lcd_vsync, lcd_hsync, lcd_de, lcd_pclk, lcd_bl,
+    // 按键
+    input key_mode
 );
     assign lcd_pclk = sys_clk;
     assign lcd_bl   = 1'b1;
@@ -83,9 +85,32 @@ module Top_ALL_LCD(
     wire [9:0] row, col; wire de;
     lcd_timing u_timing(.clk(sys_clk),.rst_n(sys_rst_n),.vsync(lcd_vsync),.hsync(lcd_hsync),.de(de),.row(row),.col(col));
 
+    //==== 按键消抖 + 模式切换 ==============================
+    reg [19:0] key_cnt;
+    reg key_stable, key_stable_d;
+    always @(posedge sys_clk or negedge sys_rst_n) begin
+        if (!sys_rst_n) begin
+            key_cnt <= 20'd0; key_stable <= 1'b0; key_stable_d <= 1'b0;
+        end else begin
+            if (key_mode) begin
+                if (key_cnt < 20'd100000) key_cnt <= key_cnt + 1;
+            end else begin
+                if (key_cnt > 0) key_cnt <= key_cnt - 1;
+            end
+            key_stable   <= (key_cnt == 20'd100000);
+            key_stable_d <= key_stable;
+        end
+    end
+    wire key_pressed = key_stable && !key_stable_d;
+    reg  wave_mode;
+    always @(posedge sys_clk or negedge sys_rst_n) begin
+        if (!sys_rst_n) wave_mode <= 1'b1;   // 默认3周期
+        else if (key_pressed) wave_mode <= ~wave_mode;
+    end
+
     wire [15:0] wave_pixel;
     draw_wave u_wave(.clk(sys_clk),.rst_n(sys_rst_n),.row(row),.col(col),
-        .bin1(Top_bin1L),.mode(1'b1),   // 锁存版bin1, 固定3周期
+        .bin1(Top_bin1L),.mode(wave_mode),
         .bram_addr_a(bram_addr_a),.bram_addr_b(bram_addr_b),
         .bram_data_a(bram_data_a),.bram_data_b(bram_data_b),.rgb565(wave_pixel));
 
