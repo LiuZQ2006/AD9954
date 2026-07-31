@@ -8,6 +8,7 @@ module draw_wave (
     input  wire [9:0]  row, col,
     input  wire [13:0] bin1,        // 基频bin
     input  wire        mode,        // 0=1周期, 1=3周期
+    input  wire [21:0] phase,       // 基频相位 (0~2^22-1 → 0~2π)
 
     output reg  [8:0]  bram_addr_a = 9'd0,
     output reg  [8:0]  bram_addr_b = 9'd0,
@@ -24,11 +25,17 @@ module draw_wave (
     wire [13:0] period_raw = (bin1 > 0) ? (14'd8192 / bin1) : 14'd512;
     wire [13:0] period     = (period_raw > 14'd512) ? 14'd512 : period_raw;
     wire [13:0] period_x2  = {period[12:0], 1'b0};             // period*2
+    wire [13:0] period_x4  = {period[11:0], 2'b00};            // period*4
     wire [13:0] total_pts  = mode ? (period * 14'd3) : period;  // 不截断
+
+    // 相位锁定: phase→偏移量, 补偿方向=减去(让波形回到固定相位)
+    wire [35:0] phase_prod   = phase * {22'd0, period};
+    wire [13:0] phase_raw    = phase_prod[35:22];               // / 2^22
+    wire [13:0] phase_comp   = (phase_raw == 14'd0) ? 14'd0 : (period - phase_raw);
 
     //============================================================
     // Stage1: col → 小数索引 (整数+分数)
-    // 波形可见区 col≥250(550列), 映射到 [0, total_pts-1]
+    // 波形可见区 col≥240(560列), 映射到 [0, total_pts-1]
     //============================================================
     wire [9:0]  wave_col   = (col >= 10'd250) ? (col - 10'd250) : 10'd0;
     wire [23:0] col_ext    = {14'd0, wave_col};
@@ -37,8 +44,9 @@ module draw_wave (
     wire [13:0] idx_int    = idx_scaled[21:8];                    // 整数部分
     wire [7:0]  idx_frac   = idx_scaled[7:0];                    // 分数(0-255)
 
-    // 地址模period循环 (两阶段取模, 支持3T)
-    wire [14:0] mod2     = (idx_int >= {1'b0, period_x2}) ? (idx_int - {1'b0, period_x2}) : {1'b0, idx_int};
+    // 地址模period循环 + 相位补偿 (两阶段取模, 支持3T+锁相)
+    wire [14:0] rotated  = {1'b0, idx_int} + {1'b0, phase_comp};
+    wire [14:0] mod2     = (rotated >= {1'b0, period_x2}) ? (rotated - {1'b0, period_x2}) : rotated;
     wire [13:0] addr_a   = (mod2    >= {1'b0, period})    ? (mod2    - {1'b0, period})    : mod2[13:0];
     wire [13:0] next_a   = (addr_a >= period - 14'd1) ? 14'd0 : (addr_a + 14'd1);
     wire [13:0] idx_next = {1'b0, next_a};
