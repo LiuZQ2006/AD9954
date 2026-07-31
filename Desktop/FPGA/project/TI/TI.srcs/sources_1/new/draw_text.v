@@ -76,17 +76,22 @@ module draw_text (
     assign l5[0]="M";assign l5[1]="o";assign l5[2]="d";assign l5[3]="e";assign l5[4]=":";
     assign l5[5]="3";assign l5[6]="T";
 
-    // 16×32点阵, 48px行距(16px间距), 紧凑协调
-    wire [2:0] line = ((slot_y==6'd0)||(slot_y==6'd1)) ? 3'd0 :     // Freq  row 0-31
-                      ((slot_y==6'd3)||(slot_y==6'd4)) ? 3'd1 :     // Urms  row 48-79
-                      ((slot_y==6'd6)||(slot_y==6'd7)) ? 3'd2 :     // P1    row 96-127
-                      ((slot_y==6'd9)||(slot_y==6'd10))? 3'd3 :     // P2    row 144-175
-                      ((slot_y==6'd12)||(slot_y==6'd13))?3'd4 :     // P3    row 192-223
-                      ((slot_y==6'd15)||(slot_y==6'd16))?3'd5 : 3'd7; // Mode row 240-271
+    // 16×32点阵, 48px行距, 修复奇数起始行ROM行序反转
+    wire [2:0] line = ((slot_y==6'd0)||(slot_y==6'd1)) ? 3'd0 :
+                      ((slot_y==6'd3)||(slot_y==6'd4)) ? 3'd1 :
+                      ((slot_y==6'd6)||(slot_y==6'd7)) ? 3'd2 :
+                      ((slot_y==6'd9)||(slot_y==6'd10))? 3'd3 :
+                      ((slot_y==6'd12)||(slot_y==6'd13))?3'd4 :
+                      ((slot_y==6'd15)||(slot_y==6'd16))?3'd5 : 3'd7;
+    // 计算当前行相对于行起始的偏移(0~31), 修复ROM行序反转
+    wire [9:0] line_start = (line==0)?10'd0  :(line==1)?10'd48 :(line==2)?10'd96 :
+                            (line==3)?10'd144:(line==4)?10'd192:(line==5)?10'd240:10'd0;
+    wire [4:0] row_rel = row[4:0] - line_start[4:0];  // 行内偏移0~31
+
     wire [7:0] ascii = (line==0)?l0[char_x]:(line==1)?l1[char_x]:(line==2)?l2[char_x]:
                        (line==3)?l3[char_x]:(line==4)?l4[char_x]:(line==5)?l5[char_x]:" ";
     wire [7:0] rom_out;
-    char_rom u_rom(.ascii(ascii),.row_in({1'b0,row_lsb[4:2]}),.pixels(rom_out));
-    wire pixel_on = (row_lsb<6'd28) && rom_out[col_lsb[3:1]^3'd7];
+    char_rom u_rom(.ascii(ascii),.row_in({1'b0,row_rel[4:2]}),.pixels(rom_out));
+    wire pixel_on = (row_rel<6'd28) && rom_out[col_lsb[3:1]^3'd7];
     assign rgb565 = pixel_on ? 16'hFFFF : 16'h0000;
 endmodule

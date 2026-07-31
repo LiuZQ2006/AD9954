@@ -30,9 +30,9 @@ module adc_spi_packer (
 );
 
     //============================================================
-    // BRAM: 512 × 8bit (分布式RAM, 单缓冲)
+    // BRAM: 512 × 8bit (块RAM, 真双口消除读写冲突/幽灵波)
     //============================================================
-    (* ram_style = "distributed" *) reg [7:0] buffer [0:511];
+    (* ram_style = "block" *) reg [7:0] buffer [0:511];
     reg [9:0] wr_ptr;       // 写指针 0~511
     reg       frame_active;
     reg       frame_sent;    // 防止重复发送同一帧
