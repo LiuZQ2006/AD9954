@@ -8,7 +8,11 @@ module Calculate(
     output reg  [13:0]  Top_bin1, Top_bin2, Top_bin3,
     output reg  [21:0] max_data, max_data_second, max_data_third,
     output reg  [21:0] Top_phase, Top_phase_second, Top_phase_third,
-    output frame_complete
+    output frame_complete,
+    // 锁存输出 (frame_complete时更新, 保持到下一帧, 供LCD使用)
+    output reg  [13:0]  Top_bin1_latched, Top_bin2_latched, Top_bin3_latched,
+    output reg  [21:0] max_data_latched, max_data_second_latched, max_data_third_latched,
+    output reg  [21:0] Top_phase_latched, Top_phase_second_latched, Top_phase_third_latched
     );
 
     // ---- 谐波验证辅助信号 (组合逻辑评分) ----
@@ -229,5 +233,33 @@ module Calculate(
             end
         end
         endcase end
+    end
+
+    // ============================================================
+    // 输出锁存: frame_complete_r=1时捕获验证后的值, 保持到下一帧
+    // 解决IDLE清零导致LCD读到0或未验证值的问题
+    // ============================================================
+    always @(posedge sys_clk or negedge sys_rst_n) begin
+        if (!sys_rst_n) begin
+            Top_bin1_latched        <= 14'd0;
+            Top_bin2_latched        <= 14'd0;
+            Top_bin3_latched        <= 14'd0;
+            max_data_latched        <= 22'd0;
+            max_data_second_latched <= 22'd0;
+            max_data_third_latched  <= 22'd0;
+            Top_phase_latched       <= 22'd0;
+            Top_phase_second_latched<= 22'd0;
+            Top_phase_third_latched <= 22'd0;
+        end else if (frame_complete_r) begin
+            Top_bin1_latched        <= Top_bin1;
+            Top_bin2_latched        <= Top_bin2;
+            Top_bin3_latched        <= Top_bin3;
+            max_data_latched        <= max_data;
+            max_data_second_latched <= max_data_second;
+            max_data_third_latched  <= max_data_third;
+            Top_phase_latched       <= Top_phase;
+            Top_phase_second_latched<= Top_phase_second;
+            Top_phase_third_latched <= Top_phase_third;
+        end
     end
 endmodule

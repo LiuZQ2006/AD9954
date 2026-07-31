@@ -75,7 +75,20 @@ module draw_wave (
     //============================================================
     wire [15:0] val_a = {8'd0, smp_a} * (9'd256 - {1'b0, frac_r});
     wire [15:0] val_b = {8'd0, smp_b} * {1'b0, frac_r};
-    wire [7:0]  wave_val = (val_a + val_b + 16'd128) >> 8;
+    wire [7:0]  wave_val_raw = (val_a + val_b + 16'd128) >> 8;
+
+    // 跳变过滤器: 消除BRAM读写冲突导致的孤立毛刺
+    // 9位运算防溢出, 阈值64 (方波边沿安全, 毛刺幅度远超64)
+    reg [7:0] wave_val_raw_prev;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) wave_val_raw_prev <= 8'd128;
+        else        wave_val_raw_prev <= wave_val_raw;
+    end
+    wire [8:0] raw_9  = {1'b0, wave_val_raw};
+    wire [8:0] prev_9 = {1'b0, wave_val_raw_prev};
+    wire [7:0] wave_val = (raw_9 > prev_9 + 9'd64)  ? wave_val_raw_prev :
+                          (raw_9 + 9'd64 < prev_9)   ? wave_val_raw_prev :
+                          wave_val_raw;
 
     wire is_neg = (wave_val < 8'd128);
     wire [8:0] abs_c = is_neg ? (9'd128 - wave_val) : (wave_val - 8'd128);

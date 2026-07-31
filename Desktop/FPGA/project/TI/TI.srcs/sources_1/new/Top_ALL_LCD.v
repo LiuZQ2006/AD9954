@@ -44,13 +44,20 @@ module Top_ALL_LCD(
     wire [13:0] Top_bin1,Top_bin2,Top_bin3;
     wire [21:0] max_data,max_data_second,max_data_third,Top_phase,Top_phase_second,Top_phase_third;
     wire frame_complete;
+    // 锁存版 (保持验证后值, 供LCD使用)
+    wire [13:0] Top_bin1L, Top_bin2L, Top_bin3L;
+    wire [21:0] max_dataL, max_data_secondL, max_data_thirdL;
+    wire [21:0] Top_phaseL, Top_phase_secondL, Top_phase_thirdL;
 
     Calculate MYCalculate(.sys_clk(sys_clk),.sys_rst_n(sys_rst_n),
         .m_axis_data_tvalid(m_axis_data_tvalid),.m_axis_data_tlast(m_axis_data_tlast),.m_axis_data_tdata(m_axis_data_tdata),.m_axis_data_tready(m_axis_data_tready),
         .Top_bin1(Top_bin1),.Top_bin2(Top_bin2),.Top_bin3(Top_bin3),
         .max_data(max_data),.max_data_second(max_data_second),.max_data_third(max_data_third),
         .Top_phase(Top_phase),.Top_phase_second(Top_phase_second),.Top_phase_third(Top_phase_third),
-        .frame_complete(frame_complete));
+        .frame_complete(frame_complete),
+        .Top_bin1_latched(Top_bin1L),.Top_bin2_latched(Top_bin2L),.Top_bin3_latched(Top_bin3L),
+        .max_data_latched(max_dataL),.max_data_second_latched(max_data_secondL),.max_data_third_latched(max_data_thirdL),
+        .Top_phase_latched(Top_phaseL),.Top_phase_second_latched(Top_phase_secondL),.Top_phase_third_latched(Top_phase_thirdL));
 
     //==== UART ===========================================
     wire [7:0] tx_byte; wire tx_send, busy;
@@ -63,12 +70,12 @@ module Top_ALL_LCD(
 
     //==== SPI ============================================
     wire [7:0] spi_tx_byte; wire spi_tx_send, spi_busy, spi_cs_ctrl;
-    wire [8:0] bram_addr; wire [7:0] bram_data;
+    wire [8:0] bram_addr_a, bram_addr_b; wire [7:0] bram_data_a, bram_data_b;
 
     adc_spi_packer u_packer(.clk(sys_clk),.rst_n(sys_rst_n),
         .adc_sample(adc_sample),.adc_valid(adc_sample_valid),.frame_start(adc_frame_start),
         .spi_tx_byte(spi_tx_byte),.spi_tx_send(spi_tx_send),.spi_busy(spi_busy),.spi_cs_ctrl(spi_cs_ctrl),
-        .lcd_rd_addr(bram_addr),.lcd_rd_data(bram_data));
+        .lcd_rd_addr_a(bram_addr_a),.lcd_rd_addr_b(bram_addr_b),.lcd_rd_data_a(bram_data_a),.lcd_rd_data_b(bram_data_b));
     spi_master_tx u_spi(.clk(sys_clk),.rst_n(sys_rst_n),.tx_byte(spi_tx_byte),.tx_send(spi_tx_send),.tx_done(),.busy(spi_busy),.cs_ctrl(spi_cs_ctrl),
         .sclk(spi_sclk),.mosi(spi_mosi),.cs_n(spi_cs_n));
 
@@ -77,13 +84,21 @@ module Top_ALL_LCD(
     lcd_timing u_timing(.clk(sys_clk),.rst_n(sys_rst_n),.vsync(lcd_vsync),.hsync(lcd_hsync),.de(de),.row(row),.col(col));
 
     wire [15:0] wave_pixel;
-    draw_wave u_wave(.clk(sys_clk),.rst_n(sys_rst_n),.row(row),.col(col),.bram_addr(bram_addr),.bram_data(bram_data),.rgb565(wave_pixel));
+    draw_wave u_wave(.clk(sys_clk),.rst_n(sys_rst_n),.row(row),.col(col),
+        .bin1(Top_bin1L),.mode(1'b1),   // 锁存版bin1, 固定3周期
+        .bram_addr_a(bram_addr_a),.bram_addr_b(bram_addr_b),
+        .bram_data_a(bram_data_a),.bram_data_b(bram_data_b),.rgb565(wave_pixel));
 
     wire [15:0] text_pixel;
-    draw_text u_text(.row(row),.col(col),.bin1(Top_bin1),.bin2(Top_bin2),.bin3(Top_bin3),.mag1(max_data),.mag2(max_data_second),.mag3(max_data_third),.rgb565(text_pixel));
+    draw_text u_text(.row(row),.col(col),
+        .bin1(Top_bin1L),.bin2(Top_bin2L),.bin3(Top_bin3L),
+        .mag1(max_dataL),.mag2(max_data_secondL),.mag3(max_data_thirdL),
+        .rgb565(text_pixel));
 
     wire [15:0] spec_pixel;
-    draw_spectrum u_spec(.row(row),.col(col),.mag1(max_data),.mag2(max_data_second),.mag3(max_data_third),.rgb565(spec_pixel));
+    draw_spectrum u_spec(.row(row),.col(col),
+        .mag1(max_dataL),.mag2(max_data_secondL),.mag3(max_data_thirdL),
+        .rgb565(spec_pixel));
 
     wire [15:0] rgb565;
     draw_ctrl u_ctrl(.row(row),.col(col),.de(de),.wave_pixel(wave_pixel),.text_pixel(text_pixel),.spec_pixel(spec_pixel),.rgb565(rgb565));
