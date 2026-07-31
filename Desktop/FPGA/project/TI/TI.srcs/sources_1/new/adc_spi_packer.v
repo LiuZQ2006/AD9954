@@ -20,13 +20,17 @@ module adc_spi_packer (
     output reg  [7:0]  spi_tx_byte,
     output reg         spi_tx_send,
     input  wire        spi_busy,
-    output reg         spi_cs_ctrl     // 整个包期间拉高, CS保持低
+    output reg         spi_cs_ctrl,    // 整个包期间拉高, CS保持低
+
+    // LCD 波形读取接口
+    input  wire [8:0]  lcd_rd_addr,
+    output wire [7:0]  lcd_rd_data
 );
 
     //============================================================
     // BRAM: 512 × 8bit (用分布式RAM实现)
     //============================================================
-    reg [7:0] buffer [0:511];
+    (* ram_style = "distributed" *) reg [7:0] buffer [0:511];
     reg [9:0] wr_ptr;       // 写指针 0~511 (10-bit: 10'd512会溢出为0)
     reg       frame_active;
     reg       frame_sent;     // 防止重复发送同一帧
@@ -135,5 +139,8 @@ module adc_spi_packer (
             endcase
         end
     end
+
+    // LCD 波形读取 (分布式RAM, 组合逻辑, 无延迟)
+    assign lcd_rd_data = buffer[lcd_rd_addr];
 
 endmodule

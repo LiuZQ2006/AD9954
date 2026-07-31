@@ -1,0 +1,95 @@
+`timescale 1ns / 1ps
+module Top_ALL_LCD(
+    input sys_clk, sys_rst_n,
+    input [7:0] ad_data,
+    output ad_clk,
+    // UART
+    output tx,
+    // SPI
+    output spi_sclk, spi_mosi, spi_cs_n,
+    // LCD
+    output [7:0] lcd_r, lcd_g, lcd_b,
+    output lcd_vsync, lcd_hsync, lcd_de, lcd_pclk, lcd_bl
+);
+    assign lcd_pclk = sys_clk;
+    assign lcd_bl   = 1'b1;
+
+    //==== ADC ============================================
+    wire [7:0]  adc_sample;    wire adc_sample_valid, adc_frame_start;
+    wire [15:0] fft_data_out;  wire fft_tvalid, fft_tlast, fft_frame_done;
+    wire        s_axis_data_tready;
+
+    adc u_adc(.sys_clk(sys_clk),.sys_rst_n(sys_rst_n),.ad_data(ad_data),
+        .s_axis_data_tready(s_axis_data_tready),.ad_clk(ad_clk),
+        .data_out(fft_data_out),.s_axis_data_tvalid(fft_tvalid),.s_axis_data_tlast(fft_tlast),.frame_done(fft_frame_done),
+        .adc_sample(adc_sample),.adc_sample_valid(adc_sample_valid),.adc_frame_start(adc_frame_start));
+
+    //==== FFT chain ======================================
+    wire [7:0] s_axis_config_tdata = 8'b00000001;
+    wire       s_axis_config_tvalid = 1'b0;
+    wire       s_axis_config_tready;
+    wire [47:0] m_axis_data_tdata;
+    wire        m_axis_data_tvalid, m_axis_data_tlast, m_axis_data_tready;
+    wire event_frame_started, event_tlast_unexpected, event_tlast_missing;
+    wire event_status_channel_halt, event_data_in_channel_halt, event_data_out_channel_halt;
+    wire busy;
+
+    xfft_0 My_FFT(.aclk(sys_clk),.aresetn(sys_rst_n),
+        .s_axis_config_tdata(s_axis_config_tdata),.s_axis_config_tvalid(s_axis_config_tvalid),.s_axis_config_tready(s_axis_config_tready),
+        .s_axis_data_tdata(fft_data_out),.s_axis_data_tvalid(fft_tvalid),.s_axis_data_tready(s_axis_data_tready),.s_axis_data_tlast(fft_tlast),
+        .m_axis_data_tdata(m_axis_data_tdata),.m_axis_data_tvalid(m_axis_data_tvalid),.m_axis_data_tready(m_axis_data_tready),.m_axis_data_tlast(m_axis_data_tlast),
+        .event_frame_started(event_frame_started),.event_tlast_unexpected(event_tlast_unexpected),.event_tlast_missing(event_tlast_missing),
+        .event_status_channel_halt(event_status_channel_halt),.event_data_in_channel_halt(event_data_in_channel_halt),.event_data_out_channel_halt(event_data_out_channel_halt));
+
+    wire [13:0] Top_bin1,Top_bin2,Top_bin3;
+    wire [21:0] max_data,max_data_second,max_data_third,Top_phase,Top_phase_second,Top_phase_third;
+    wire frame_complete;
+
+    Calculate MYCalculate(.sys_clk(sys_clk),.sys_rst_n(sys_rst_n),
+        .m_axis_data_tvalid(m_axis_data_tvalid),.m_axis_data_tlast(m_axis_data_tlast),.m_axis_data_tdata(m_axis_data_tdata),.m_axis_data_tready(m_axis_data_tready),
+        .Top_bin1(Top_bin1),.Top_bin2(Top_bin2),.Top_bin3(Top_bin3),
+        .max_data(max_data),.max_data_second(max_data_second),.max_data_third(max_data_third),
+        .Top_phase(Top_phase),.Top_phase_second(Top_phase_second),.Top_phase_third(Top_phase_third),
+        .frame_complete(frame_complete));
+
+    //==== UART ===========================================
+    wire [7:0] tx_byte; wire tx_send, busy;
+    Packet_Former MYPacket(.clk(sys_clk),.rst_n(sys_rst_n),.frame_complete(frame_complete),
+        .bin1(Top_bin1),.bin2(Top_bin2),.bin3(Top_bin3),
+        .mag1(max_data),.mag2(max_data_second),.mag3(max_data_third),
+        .phase1(Top_phase),.phase2(Top_phase_second),.phase3(Top_phase_third),
+        .tx_byte(tx_byte),.tx_send(tx_send),.uart_busy(busy));
+    UART_TX MYTX(.clk(sys_clk),.rst_n(sys_rst_n),.tx_byte(tx_byte),.tx_send(tx_send),.tx(tx),.busy(busy));
+
+    //==== SPI ============================================
+    wire [7:0] spi_tx_byte; wire spi_tx_send, spi_busy, spi_cs_ctrl;
+    wire [8:0] bram_addr; wire [7:0] bram_data;
+
+    adc_spi_packer u_packer(.clk(sys_clk),.rst_n(sys_rst_n),
+        .adc_sample(adc_sample),.adc_valid(adc_sample_valid),.frame_start(adc_frame_start),
+        .spi_tx_byte(spi_tx_byte),.spi_tx_send(spi_tx_send),.spi_busy(spi_busy),.spi_cs_ctrl(spi_cs_ctrl),
+        .lcd_rd_addr(bram_addr),.lcd_rd_data(bram_data));
+    spi_master_tx u_spi(.clk(sys_clk),.rst_n(sys_rst_n),.tx_byte(spi_tx_byte),.tx_send(spi_tx_send),.tx_done(),.busy(spi_busy),.cs_ctrl(spi_cs_ctrl),
+        .sclk(spi_sclk),.mosi(spi_mosi),.cs_n(spi_cs_n));
+
+    //==== LCD ============================================
+    wire [9:0] row, col; wire de;
+    lcd_timing u_timing(.clk(sys_clk),.rst_n(sys_rst_n),.vsync(lcd_vsync),.hsync(lcd_hsync),.de(de),.row(row),.col(col));
+
+    wire [15:0] wave_pixel;
+    draw_wave u_wave(.clk(sys_clk),.rst_n(sys_rst_n),.row(row),.col(col),.bram_addr(bram_addr),.bram_data(bram_data),.rgb565(wave_pixel));
+
+    wire [15:0] text_pixel;
+    draw_text u_text(.row(row),.col(col),.bin1(Top_bin1),.bin2(Top_bin2),.bin3(Top_bin3),.mag1(max_data),.mag2(max_data_second),.mag3(max_data_third),.rgb565(text_pixel));
+
+    wire [15:0] spec_pixel;
+    draw_spectrum u_spec(.row(row),.col(col),.mag1(max_data),.mag2(max_data_second),.mag3(max_data_third),.rgb565(spec_pixel));
+
+    wire [15:0] rgb565;
+    draw_ctrl u_ctrl(.row(row),.col(col),.de(de),.wave_pixel(wave_pixel),.text_pixel(text_pixel),.spec_pixel(spec_pixel),.rgb565(rgb565));
+
+    wire [4:0] r5 = de ? rgb565[15:11] : 5'd0;
+    wire [5:0] g6 = de ? rgb565[10:5]  : 6'd0;
+    wire [4:0] b5 = de ? rgb565[4:0]   : 5'd0;
+    assign lcd_r={r5,r5[4:2]}; assign lcd_g={g6,g6[5:4]}; assign lcd_b={b5,b5[4:2]}; assign lcd_de=de;
+endmodule
