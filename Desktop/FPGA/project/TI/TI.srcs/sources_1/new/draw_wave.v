@@ -1,26 +1,94 @@
 `timescale 1ns / 1ps
+//
+// draw_wave: 基于基频显示1/N周期波形 + 线性插值 (修复版)
+//
+
 module draw_wave (
-    input  wire        clk,
-    input  wire        rst_n,
-    input  wire [9:0]  row,
-    input  wire [9:0]  col,
-    output reg  [8:0]  bram_addr = 9'd0,
-    input  wire [7:0]  bram_data,
-    output wire [15:0] rgb565
+    input  wire        clk, rst_n,
+    input  wire [9:0]  row, col,
+    input  wire [13:0] bin1,        // 基频bin
+    input  wire        mode,        // 0=1周期, 1=3周期
+
+    output reg  [8:0]  bram_addr_a = 9'd0,
+    output reg  [8:0]  bram_addr_b = 9'd0,
+    input  wire [7:0]  bram_data_a, bram_data_b,
+
+    output reg  [15:0] rgb565 = 16'h0000
 );
-    wire [15:0] col41 = col * 16'd41;
-    wire [9:0]  idx   = col41[15:6];
-    reg [7:0] sample_r;
-    always @(posedge clk) begin
-        bram_addr <= idx[8:0];
-        sample_r  <= bram_data;
+
+    //============================================================
+    // 周期计算: period = 8192 / bin1
+    //============================================================
+    wire [13:0] period_raw = (bin1 > 0) ? (14'd8192 / bin1) : 14'd512;
+    wire [13:0] period = (period_raw > 14'd512) ? 14'd512 : period_raw;
+    wire [13:0] total_pts = mode ? ((period * 14'd3 > 14'd512) ? 14'd512 : period * 14'd3) : period;
+
+    //============================================================
+    // Stage1: col → 小数索引 (整数+分数)
+    // idx_scaled = col * total_pts * 256 / 800
+    //============================================================
+    wire [23:0] col_ext    = {14'd0, col};
+    wire [31:0] idx_temp   = col_ext * {18'd0, total_pts};       // ≤ 799×512 ≈ 409k, 19bit
+    wire [31:0] idx_scaled = (idx_temp * 10'd256) / 24'd800;     // 分数×256
+    wire [13:0] idx_int    = idx_scaled[21:8];                    // 整数部分
+    wire [7:0]  idx_frac   = idx_scaled[7:0];                    // 分数(0-255)
+
+    wire [13:0] idx_next = (idx_int < 14'd510) ? (idx_int + 14'd1) : 14'd510;
+
+    //============================================================
+    // Stage2: 双级流水线 (BRAM读延迟1拍 → 数据和分数需对齐)
+    //   Stage2a: 锁存地址 + idx_frac/row (与BRAM地址同步)
+    //   Stage2b: 捕获BRAM数据 + 推进延迟后的 frac/row (与数据对齐)
+    //============================================================
+    reg [7:0]  smp_a, smp_b, frac_r;
+    reg [9:0]  row_r;
+    reg [7:0]  frac_p1;       // idx_frac 延迟1拍
+    reg [9:0]  row_p1;        // row 延迟1拍
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            bram_addr_a <= 9'd0; bram_addr_b <= 9'd0;
+            frac_p1     <= 8'd0;
+            row_p1      <= 10'd0;
+            smp_a       <= 8'd0; smp_b       <= 8'd0;
+            frac_r      <= 8'd0; row_r       <= 10'd0;
+        end else begin
+            // Stage2a: 设置BRAM地址 + 锁存当前col的分数和行号
+            bram_addr_a <= idx_int[8:0];
+            bram_addr_b <= idx_next[8:0];
+            frac_p1     <= idx_frac;
+            row_p1      <= row;
+            // Stage2b: BRAM数据(来自Stage2a的地址) + 推进分数/行号(对齐!)
+            smp_a       <= bram_data_a;
+            smp_b       <= bram_data_b;
+            frac_r      <= frac_p1;
+            row_r       <= row_p1;
+        end
     end
-    wire signed [8:0]  centered_s = $signed({1'b0, sample_r}) - 9'sd128;
-    wire signed [15:0] scaled_s   = (centered_s * 16'sd3) / 16'sd4;
-    wire signed [10:0] wave_y_s   = $signed(11'd120) - scaled_s;
-    wire [9:0] wave_y = wave_y_s[9:0];
-    wire on_wave   = (row >= wave_y - 10'd8) && (row <= wave_y + 10'd8);
-    wire on_center = (row == 10'd120);
-    assign rgb565 = on_wave   ? 16'h07E0 :
-                    on_center ? 16'hF800 : 16'h0000;
+
+    //============================================================
+    // Stage3: 线性插值 + 画波
+    // wave_val = (smp_a*(256-f) + smp_b*f + 128) >> 8
+    //============================================================
+    wire [15:0] val_a = {8'd0, smp_a} * (9'd256 - {1'b0, frac_r});
+    wire [15:0] val_b = {8'd0, smp_b} * {1'b0, frac_r};
+    wire [7:0]  wave_val = (val_a + val_b + 16'd128) >> 8;
+
+    wire is_neg = (wave_val < 8'd128);
+    wire [8:0] abs_c = is_neg ? (9'd128 - wave_val) : (wave_val - 8'd128);
+    // 缩放至波形显示区内: row 0~259 (draw_ctrl 定义)
+    //   center=130, scale=120 → range [10,250]
+    //   {7'd0, abs_c} 扩展为16位防截断: 128*120=15360 < 65535
+    wire [15:0] prod   = {7'd0, abs_c} * 8'd120;
+    wire [7:0]  scaled = prod / 8'd128;
+    wire [9:0] wave_y = is_neg ? (10'd130 + scaled) : (10'd130 - scaled);
+
+    wire on_wave = (row_r >= wave_y - 10'd1) && (row_r <= wave_y + 10'd1);
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n)
+            rgb565 <= 16'h0000;
+        else
+            rgb565 <= on_wave ? 16'h07E0 : 16'h0000;
+    end
 endmodule
