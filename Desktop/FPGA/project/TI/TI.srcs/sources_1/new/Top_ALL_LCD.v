@@ -108,23 +108,9 @@ module Top_ALL_LCD(
         else if (key_pressed) wave_mode <= ~wave_mode;
     end
 
-    //==== 低通滤波: 抑制bin1/phase帧间振荡 → 消除抽搐 ============
-    reg [13:0] bin1_filt;
-    reg [21:0] phase_filt;
-    always @(posedge sys_clk or negedge sys_rst_n) begin
-        if (!sys_rst_n) begin
-            bin1_filt  <= 14'd0;
-            phase_filt <= 22'd0;
-        end else begin
-            bin1_filt  <= (Top_bin1L + {1'b0, bin1_filt[13:1]}) >> 1;
-            phase_filt <= (Top_phaseL + {1'b0, phase_filt[21:1]}) >> 1;
-        end
-    end
-
     wire [15:0] wave_pixel;
     draw_wave u_wave(.clk(sys_clk),.rst_n(sys_rst_n),.row(row),.col(col),
-        .bin1(bin1_filt),.mode(wave_mode),
-        .phase(phase_filt),    // 锁相稳定(滤波后)
+        .bin1(Top_bin1L),.mode(wave_mode),
         .bram_addr_a(bram_addr_a),.bram_addr_b(bram_addr_b),
         .bram_data_a(bram_data_a),.bram_data_b(bram_data_b),.rgb565(wave_pixel));
 
