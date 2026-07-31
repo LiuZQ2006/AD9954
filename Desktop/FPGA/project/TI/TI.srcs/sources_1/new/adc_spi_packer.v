@@ -26,7 +26,10 @@ module adc_spi_packer (
     input  wire [8:0]  lcd_rd_addr_a,
     input  wire [8:0]  lcd_rd_addr_b,
     output wire [7:0]  lcd_rd_data_a,
-    output wire [7:0]  lcd_rd_data_b
+    output wire [7:0]  lcd_rd_data_b,
+
+    // 过零触发位置 (buf填充时检测, 填满后锁存)
+    output reg  [8:0]  trig_ptr = 9'd0
 );
 
     //============================================================
@@ -37,23 +40,43 @@ module adc_spi_packer (
     reg       frame_active;
     reg       frame_sent;    // 防止重复发送同一帧
 
+    // 过零检测: 上升沿穿过128 (ADC中间值)
+    reg [7:0]  adc_prev;
+    reg        zero_found;
+    reg [8:0]  trig_capture;
+
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             wr_ptr       <= 10'd0;
             frame_active <= 1'b0;
             frame_sent   <= 1'b0;
+            adc_prev     <= 8'd128;
+            zero_found   <= 1'b0;
+            trig_capture <= 9'd0;
+            trig_ptr     <= 9'd0;
         end else begin
             if (frame_start) begin
                 wr_ptr       <= 10'd0;
                 frame_active <= 1'b1;
                 frame_sent   <= 1'b0;
+                adc_prev     <= 8'd128;
+                zero_found   <= 1'b0;
             end else if (frame_active && adc_valid && wr_ptr < 10'd512) begin
                 buffer[wr_ptr] <= adc_sample;
-                wr_ptr         <= wr_ptr + 1;
+                // 上升过零检测: 前一拍<128, 当前拍>=128
+                if (!zero_found && adc_prev < 8'd128 && adc_sample >= 8'd128) begin
+                    trig_capture <= wr_ptr[8:0];
+                    zero_found   <= 1'b1;
+                end
+                adc_prev <= adc_sample;
+                wr_ptr    <= wr_ptr + 1;
             end
 
-            if (wr_ptr == 10'd511 && adc_valid)
+            // 收满一帧: 锁存触发位置到输出端口
+            if (wr_ptr == 10'd511 && adc_valid) begin
                 frame_active <= 1'b0;
+                trig_ptr     <= trig_capture;
+            end
         end
     end
 

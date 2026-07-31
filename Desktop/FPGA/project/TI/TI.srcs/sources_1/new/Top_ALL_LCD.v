@@ -73,11 +73,13 @@ module Top_ALL_LCD(
     //==== SPI ============================================
     wire [7:0] spi_tx_byte; wire spi_tx_send, spi_busy, spi_cs_ctrl;
     wire [8:0] bram_addr_a, bram_addr_b; wire [7:0] bram_data_a, bram_data_b;
+    wire [8:0] trig_ptr;  // 过零触发位置
 
     adc_spi_packer u_packer(.clk(sys_clk),.rst_n(sys_rst_n),
         .adc_sample(adc_sample),.adc_valid(adc_sample_valid),.frame_start(adc_frame_start),
         .spi_tx_byte(spi_tx_byte),.spi_tx_send(spi_tx_send),.spi_busy(spi_busy),.spi_cs_ctrl(spi_cs_ctrl),
-        .lcd_rd_addr_a(bram_addr_a),.lcd_rd_addr_b(bram_addr_b),.lcd_rd_data_a(bram_data_a),.lcd_rd_data_b(bram_data_b));
+        .lcd_rd_addr_a(bram_addr_a),.lcd_rd_addr_b(bram_addr_b),.lcd_rd_data_a(bram_data_a),.lcd_rd_data_b(bram_data_b),
+        .trig_ptr(trig_ptr));
     spi_master_tx u_spi(.clk(sys_clk),.rst_n(sys_rst_n),.tx_byte(spi_tx_byte),.tx_send(spi_tx_send),.tx_done(),.busy(spi_busy),.cs_ctrl(spi_cs_ctrl),
         .sclk(spi_sclk),.mosi(spi_mosi),.cs_n(spi_cs_n));
 
@@ -108,23 +110,19 @@ module Top_ALL_LCD(
         else if (key_pressed) wave_mode <= ~wave_mode;
     end
 
-    //==== 低通滤波: 抑制bin1/phase帧间振荡 → 消除抽搐 ============
+    //==== 低通滤波: 抑制bin1帧间振荡 → 消除抽搐 ==================
     reg [13:0] bin1_filt;
-    reg [21:0] phase_filt;
     always @(posedge sys_clk or negedge sys_rst_n) begin
-        if (!sys_rst_n) begin
-            bin1_filt  <= 14'd0;
-            phase_filt <= 22'd0;
-        end else begin
-            bin1_filt  <= (Top_bin1L + {1'b0, bin1_filt[13:1]}) >> 1;
-            phase_filt <= (Top_phaseL + {1'b0, phase_filt[21:1]}) >> 1;
-        end
+        if (!sys_rst_n)
+            bin1_filt <= 14'd0;
+        else
+            bin1_filt <= (Top_bin1L + {1'b0, bin1_filt[13:1]}) >> 1;
     end
 
     wire [15:0] wave_pixel;
     draw_wave u_wave(.clk(sys_clk),.rst_n(sys_rst_n),.row(row),.col(col),
         .bin1(bin1_filt),.mode(wave_mode),
-        .phase(phase_filt),    // 锁相稳定(滤波后)
+        .trig_offset(trig_ptr),    // 过零触发, 每帧同相
         .bram_addr_a(bram_addr_a),.bram_addr_b(bram_addr_b),
         .bram_data_a(bram_data_a),.bram_data_b(bram_data_b),.rgb565(wave_pixel));
 
