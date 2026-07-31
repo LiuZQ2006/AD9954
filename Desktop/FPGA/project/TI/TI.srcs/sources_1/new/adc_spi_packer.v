@@ -22,9 +22,11 @@ module adc_spi_packer (
     input  wire        spi_busy,
     output reg         spi_cs_ctrl,    // 整个包期间拉高, CS保持低
 
-    // LCD 波形读取接口
-    input  wire [8:0]  lcd_rd_addr,
-    output wire [7:0]  lcd_rd_data
+    // LCD 波形读取接口 (双口: A/B用于插值)
+    input  wire [8:0]  lcd_rd_addr_a,
+    input  wire [8:0]  lcd_rd_addr_b,
+    output wire [7:0]  lcd_rd_data_a,
+    output wire [7:0]  lcd_rd_data_b
 );
 
     //============================================================
@@ -140,7 +142,18 @@ module adc_spi_packer (
         end
     end
 
-    // LCD 波形读取 (分布式RAM, 组合逻辑, 无延迟)
-    assign lcd_rd_data = buffer[lcd_rd_addr];
+    // LCD 波形双口读取 (寄存器输出, 消除读写冲突毛刺)
+    reg [7:0] lcd_rd_data_a_r, lcd_rd_data_b_r;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            lcd_rd_data_a_r <= 8'd0;
+            lcd_rd_data_b_r <= 8'd0;
+        end else begin
+            lcd_rd_data_a_r <= buffer[lcd_rd_addr_a];
+            lcd_rd_data_b_r <= buffer[lcd_rd_addr_b];
+        end
+    end
+    assign lcd_rd_data_a = lcd_rd_data_a_r;
+    assign lcd_rd_data_b = lcd_rd_data_b_r;
 
 endmodule

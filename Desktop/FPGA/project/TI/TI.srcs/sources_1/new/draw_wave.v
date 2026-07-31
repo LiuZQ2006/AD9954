@@ -42,27 +42,30 @@ module draw_wave (
     //============================================================
     reg [7:0]  smp_a, smp_b, frac_r;
     reg [9:0]  row_r;
-    reg [7:0]  frac_p1;       // idx_frac 延迟1拍
-    reg [9:0]  row_p1;        // row 延迟1拍
+    reg [7:0]  frac_p1, frac_p2;   // idx_frac: 1拍→2拍延迟 (匹配BRAM寄存器)
+    reg [9:0]  row_p1, row_p2;     // row:      1拍→2拍延迟
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             bram_addr_a <= 9'd0; bram_addr_b <= 9'd0;
-            frac_p1     <= 8'd0;
-            row_p1      <= 10'd0;
-            smp_a       <= 8'd0; smp_b       <= 8'd0;
-            frac_r      <= 8'd0; row_r       <= 10'd0;
+            frac_p1     <= 8'd0;  frac_p2     <= 8'd0;
+            row_p1      <= 10'd0; row_p2      <= 10'd0;
+            smp_a       <= 8'd0;  smp_b       <= 8'd0;
+            frac_r      <= 8'd0;  row_r       <= 10'd0;
         end else begin
-            // Stage2a: 设置BRAM地址 + 锁存当前col的分数和行号
+            // Stage A: 设置BRAM地址 (BRAM寄存器在adc_spi_packer捕获)
             bram_addr_a <= idx_int[8:0];
             bram_addr_b <= idx_next[8:0];
             frac_p1     <= idx_frac;
             row_p1      <= row;
-            // Stage2b: BRAM数据(来自Stage2a的地址) + 推进分数/行号(对齐!)
+            // Stage B: 捕获BRAM寄存器输出 + 推进延迟链
             smp_a       <= bram_data_a;
             smp_b       <= bram_data_b;
-            frac_r      <= frac_p1;
-            row_r       <= row_p1;
+            frac_p2     <= frac_p1;
+            row_p2      <= row_p1;
+            // Stage C: 最终对齐 (数据/分数/行号均为2拍延迟)
+            frac_r      <= frac_p2;
+            row_r       <= row_p2;
         end
     end
 
