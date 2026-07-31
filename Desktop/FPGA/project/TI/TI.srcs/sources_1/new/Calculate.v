@@ -11,6 +11,13 @@ module Calculate(
     output frame_complete
     );
 
+    // ---- 谐波验证辅助信号 (组合逻辑评分) ----
+    wire candA_valid, candB_valid, candC_valid;
+    wire A_h2B, A_h2C, A_h3B, A_h3C;
+    wire B_h2A, B_h2C, B_h3A, B_h3C;
+    wire C_h2A, C_h2B, C_h3A, C_h3B;
+    wire [1:0] scoreA, scoreB, scoreC;
+
     reg state, next_state;
     reg [13:0] bin_temp=14'd0;
     wire [21:0] data_temp, phase_temp;
@@ -44,6 +51,63 @@ module Calculate(
 
     assign data_temp=m_axis_dout_tdata[21:0];
     assign phase_temp=m_axis_dout_tdata[45:24];
+
+    // ============================================================
+    // 谐波匹配计算（纯组合逻辑，三候选评分）
+    // 对 P1/P2/P3 分别作为基频候选，统计谐波匹配数(0/1/2)
+    // 容忍度 ±1 bin
+    // ============================================================
+    assign candA_valid = (Top_bin1 > 14'd0);
+    assign candB_valid = (Top_bin2 > 14'd0);
+    assign candC_valid = (Top_bin3 > 14'd0);
+
+    // 候选A: P1是基频, 检查P2/P3是否为谐波
+    assign A_h2B = candA_valid && (Top_bin2 > 14'd0)
+                && (Top_bin2 >= Top_bin1*14'd2 - 14'd1)
+                && (Top_bin2 <= Top_bin1*14'd2 + 14'd1);
+    assign A_h3B = candA_valid && (Top_bin2 > 14'd0)
+                && (Top_bin2 >= Top_bin1*14'd3 - 14'd1)
+                && (Top_bin2 <= Top_bin1*14'd3 + 14'd1);
+    assign A_h2C = candA_valid && (Top_bin3 > 14'd0)
+                && (Top_bin3 >= Top_bin1*14'd2 - 14'd1)
+                && (Top_bin3 <= Top_bin1*14'd2 + 14'd1);
+    assign A_h3C = candA_valid && (Top_bin3 > 14'd0)
+                && (Top_bin3 >= Top_bin1*14'd3 - 14'd1)
+                && (Top_bin3 <= Top_bin1*14'd3 + 14'd1);
+    assign scoreA = (A_h2B || A_h2C ? 2'd1 : 2'd0)
+                  + (A_h3B || A_h3C ? 2'd1 : 2'd0);
+
+    // 候选B: P2是基频, 检查P1/P3是否为谐波
+    assign B_h2A = candB_valid && (Top_bin1 > 14'd0)
+                && (Top_bin1 >= Top_bin2*14'd2 - 14'd1)
+                && (Top_bin1 <= Top_bin2*14'd2 + 14'd1);
+    assign B_h3A = candB_valid && (Top_bin1 > 14'd0)
+                && (Top_bin1 >= Top_bin2*14'd3 - 14'd1)
+                && (Top_bin1 <= Top_bin2*14'd3 + 14'd1);
+    assign B_h2C = candB_valid && (Top_bin3 > 14'd0)
+                && (Top_bin3 >= Top_bin2*14'd2 - 14'd1)
+                && (Top_bin3 <= Top_bin2*14'd2 + 14'd1);
+    assign B_h3C = candB_valid && (Top_bin3 > 14'd0)
+                && (Top_bin3 >= Top_bin2*14'd3 - 14'd1)
+                && (Top_bin3 <= Top_bin2*14'd3 + 14'd1);
+    assign scoreB = (B_h2A || B_h2C ? 2'd1 : 2'd0)
+                  + (B_h3A || B_h3C ? 2'd1 : 2'd0);
+
+    // 候选C: P3是基频, 检查P1/P2是否为谐波
+    assign C_h2A = candC_valid && (Top_bin1 > 14'd0)
+                && (Top_bin1 >= Top_bin3*14'd2 - 14'd1)
+                && (Top_bin1 <= Top_bin3*14'd2 + 14'd1);
+    assign C_h3A = candC_valid && (Top_bin1 > 14'd0)
+                && (Top_bin1 >= Top_bin3*14'd3 - 14'd1)
+                && (Top_bin1 <= Top_bin3*14'd3 + 14'd1);
+    assign C_h2B = candC_valid && (Top_bin2 > 14'd0)
+                && (Top_bin2 >= Top_bin3*14'd2 - 14'd1)
+                && (Top_bin2 <= Top_bin3*14'd2 + 14'd1);
+    assign C_h3B = candC_valid && (Top_bin2 > 14'd0)
+                && (Top_bin2 >= Top_bin3*14'd3 - 14'd1)
+                && (Top_bin2 <= Top_bin3*14'd3 + 14'd1);
+    assign scoreC = (C_h2A || C_h2B ? 2'd1 : 2'd0)
+                  + (C_h3A || C_h3B ? 2'd1 : 2'd0);
 
     always @(*) begin next_state=state;
         case(state) IDLE:next_state=m_axis_data_tvalid?SEND:IDLE;
@@ -92,41 +156,75 @@ module Calculate(
                 bin_temp<=bin_temp+1'b1;
             end
 
-            // 谐波验证: 确定正确的P1/P2/P3
+            // ====================================================
+            // 谐波验证: 三候选综合评分 → 选最高分作为基频
+            // 依次评估 P1/P2/P3 作为基频候选，选谐波匹配最多的
+            // 同分则选 bin 最小者 (基频频率最低)
+            // ====================================================
             if(frame_done_cond) begin
-                // 情况1: P1是基�? (P2=2×P1 �? P3=3×P1)
-                if (Top_bin1>0 && ((Top_bin2>=Top_bin1*2-1&&Top_bin2<=Top_bin1*2+1)||(Top_bin3>=Top_bin1*3-1&&Top_bin3<=Top_bin1*3+1))) begin
-                    if (!(Top_bin2>=Top_bin1*2-1&&Top_bin2<=Top_bin1*2+1)) begin Top_bin2<=0;max_data_second<=0;Top_phase_second<=0; end
-                    if (!(Top_bin3>=Top_bin1*3-1&&Top_bin3<=Top_bin1*3+1)) begin Top_bin3<=0;max_data_third<=0;Top_phase_third<=0; end
+
+                // 无谐波: 纯正弦/噪声
+                if (scoreA == 2'd0 && scoreB == 2'd0 && scoreC == 2'd0) begin
+                    Top_bin2 <= 14'd0; max_data_second <= 22'd0; Top_phase_second <= 22'd0;
+                    Top_bin3 <= 14'd0; max_data_third  <= 22'd0; Top_phase_third  <= 22'd0;
                 end
-                // 情况2: P2是基�? (P1=2×P2 �? P1=3×P2) �? 交换, 保留P3如果谐波
-                else if (Top_bin2>0 && ((Top_bin1>=Top_bin2*2-1&&Top_bin1<=Top_bin2*2+1)||(Top_bin1>=Top_bin2*3-1&&Top_bin1<=Top_bin2*3+1))) begin
-                    // 原P1→正确位�?: 2×P2→P2, 3×P2→P3
-                    if (Top_bin1>=Top_bin2*2-1&&Top_bin1<=Top_bin2*2+1) begin
-                        Top_bin3<=(Top_bin3>=Top_bin2*3-1&&Top_bin3<=Top_bin2*3+1)?Top_bin3:14'd0;
-                        if(!(Top_bin3>=Top_bin2*3-1&&Top_bin3<=Top_bin2*3+1)) begin max_data_third<=0;Top_phase_third<=0; end
-                        Top_bin2<=Top_bin1;max_data_second<=max_data;Top_phase_second<=Top_phase;
-                    end else begin // P1=3×P2
-                        Top_bin3<=Top_bin1;max_data_third<=max_data;Top_phase_third<=Top_phase;
-                        Top_bin2<=0;max_data_second<=0;Top_phase_second<=0;
+
+                // 候选A胜出: P1 是基频 (得分最高, 或同分且bin最小)
+                else if ((scoreA > scoreB && scoreA > scoreC) ||
+                         (scoreA == scoreB && scoreA > scoreC && Top_bin1 <= Top_bin2) ||
+                         (scoreA > scoreB && scoreA == scoreC && Top_bin1 <= Top_bin3) ||
+                         (scoreA == scoreB && scoreA == scoreC && Top_bin1 <= Top_bin2 && Top_bin1 <= Top_bin3)) begin
+                    // P1已是基频, 分配P2(2次谐波)和P3(3次谐波)
+                    if (!A_h2B && !A_h2C) begin Top_bin2<=14'd0; max_data_second<=0; Top_phase_second<=0; end
+                    else if (!A_h2B && A_h2C) begin
+                        Top_bin2<=Top_bin3; max_data_second<=max_data_third; Top_phase_second<=Top_phase_third;
                     end
-                    Top_bin1<=Top_bin2;max_data<=max_data_second;Top_phase<=Top_phase_second;
+                    if (!A_h3B && !A_h3C) begin Top_bin3<=14'd0; max_data_third<=0; Top_phase_third<=0; end
+                    else if (!A_h3B && A_h3C) begin end  // P3保持
+                    else if (A_h3B && !A_h3C) begin       // P2是3次谐波, 移到P3位
+                        Top_bin3<=Top_bin2; max_data_third<=max_data_second; Top_phase_third<=Top_phase_second;
+                    end
                 end
-                // 情况3: P3是基�? (P1=3×P3 �? P1=2×P3), 保留P2如果谐波
-                else if (Top_bin3>0 && ((Top_bin1>=Top_bin3*3-1&&Top_bin1<=Top_bin3*3+1)||(Top_bin1>=Top_bin3*2-1&&Top_bin1<=Top_bin3*2+1))) begin
-                    if (Top_bin2>=Top_bin3*2-1&&Top_bin2<=Top_bin3*2+1) begin
-                        // P2�?2×新基�?, 保留
+
+                // 候选B胜出: P2 是基频
+                else if ((scoreB > scoreC) ||
+                         (scoreB == scoreC && Top_bin2 <= Top_bin3)) begin
+                    Top_bin1 <= Top_bin2; max_data <= max_data_second; Top_phase <= Top_phase_second;
+                    // P2 <- 2次谐波
+                    if (B_h2A) begin
+                        Top_bin2<=Top_bin1; max_data_second<=max_data; Top_phase_second<=Top_phase;
+                    end else if (B_h2C) begin
+                        Top_bin2<=Top_bin3; max_data_second<=max_data_third; Top_phase_second<=Top_phase_third;
                     end else begin
-                        Top_bin2<=0;max_data_second<=0;Top_phase_second<=0;
+                        Top_bin2<=14'd0; max_data_second<=0; Top_phase_second<=0;
                     end
-                    Top_bin1<=Top_bin3;max_data<=max_data_third;Top_phase<=Top_phase_third;
-                    Top_bin3<=0;max_data_third<=0;Top_phase_third<=0;
+                    // P3 <- 3次谐波
+                    if (B_h3A) begin
+                        Top_bin3<=Top_bin1; max_data_third<=max_data; Top_phase_third<=Top_phase;
+                    end else if (!B_h3C) begin
+                        Top_bin3<=14'd0; max_data_third<=0; Top_phase_third<=0;
+                    end
                 end
-                // 情况4: 纯正�?/无谐�?
+
+                // 候选C胜出: P3 是基频
                 else begin
-                    Top_bin2<=0;max_data_second<=0;Top_phase_second<=0;
-                    Top_bin3<=0;max_data_third<=0;Top_phase_third<=0;
+                    Top_bin1 <= Top_bin3; max_data <= max_data_third; Top_phase <= Top_phase_third;
+                    // P2 <- 2次谐波
+                    if (C_h2A) begin
+                        Top_bin2<=Top_bin1; max_data_second<=max_data; Top_phase_second<=Top_phase;
+                    end else if (!C_h2B) begin
+                        Top_bin2<=14'd0; max_data_second<=0; Top_phase_second<=0;
+                    end
+                    // P3 <- 3次谐波
+                    if (C_h3A) begin
+                        Top_bin3<=Top_bin1; max_data_third<=max_data; Top_phase_third<=Top_phase;
+                    end else if (C_h3B) begin
+                        Top_bin3<=Top_bin2; max_data_third<=max_data_second; Top_phase_third<=Top_phase_second;
+                    end else begin
+                        Top_bin3<=14'd0; max_data_third<=0; Top_phase_third<=0;
+                    end
                 end
+
                 frame_complete_r<=1'b1;
             end
         end
