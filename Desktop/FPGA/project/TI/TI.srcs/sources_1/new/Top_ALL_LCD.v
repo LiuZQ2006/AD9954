@@ -122,6 +122,7 @@ module Top_ALL_LCD(
 
     wire [15:0] spec_pixel;
     draw_spectrum u_spec(.row(row),.col(col),
+        .bin1(Top_bin1L),.bin2(Top_bin2L),.bin3(Top_bin3L),
         .mag1(max_dataL),.mag2(max_data_secondL),.mag3(max_data_thirdL),
         .rgb565(spec_pixel));
 

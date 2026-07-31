@@ -1,12 +1,16 @@
 `timescale 1ns / 1ps
-// draw_spectrum: 频谱柱状�? (全高200�?, 紧凑对称间距)
+// draw_spectrum: 频谱柱状图 + 频率/幅值标注
 module draw_spectrum (
     input  wire [9:0]  row, col,
+    input  wire [13:0] bin1, bin2, bin3,
     input  wire [21:0] mag1, mag2, mag3,
     output wire [15:0] rgb565
 );
+    //============================================================
+    // 柱状图 (不变)
+    //============================================================
     wire [9:0] bottom = 10'd479;
-    wire [9:0] max_h  = 10'd220;    // 更高
+    wire [9:0] max_h  = 10'd220;
     localparam MAX_MAG = 22'd200000;
 
     function [9:0] get_h(input [21:0] m);
@@ -15,7 +19,7 @@ module draw_spectrum (
         if (m > MAX_MAG) get_h = max_h;
         else if (m == 0) get_h = 10'd0;
         else begin
-            prod = m * 32'd220;          // 32位乘防溢�?
+            prod = m * 32'd220;
             get_h = prod / MAX_MAG;
             if (get_h < 2) get_h = 10'd2;
         end
@@ -27,11 +31,115 @@ module draw_spectrum (
     wire [9:0] top2=(h2>bottom)?10'd0:(bottom-h2+1);
     wire [9:0] top3=(h3>bottom)?10'd0:(bottom-h3+1);
 
-    // 更窄40px�?, 均匀分布
     wire in_bar1=(col>=280&&col<320)&&(row>=top1&&row<=bottom);
     wire in_bar2=(col>=420&&col<460)&&(row>=top2&&row<=bottom);
     wire in_bar3=(col>=560&&col<600)&&(row>=top3&&row<=bottom);
     wire baseline=(row==bottom);
+    wire bar_pixel = in_bar1||in_bar2||in_bar3||baseline;
+    wire [15:0] bar_rgb = in_bar1?16'h001F:in_bar2?16'h07E0:in_bar3?16'hF800:baseline?16'hFFFF:16'h0000;
 
-    assign rgb565=in_bar1?16'h001F:in_bar2?16'h07E0:in_bar3?16'hF800:baseline?16'hFFFF:16'h0000;
+    //============================================================
+    // 频率转换: bin * 0.5kHz * 10 = 十分之一kHz
+    //============================================================
+    wire [16:0] f1_10 = {3'd0, bin1} * 5'd5;
+    wire [16:0] f2_10 = {3'd0, bin2} * 5'd5;
+    wire [16:0] f3_10 = {3'd0, bin3} * 5'd5;
+    wire [3:0] f1_100=(f1_10/1000),     f1_10k=((f1_10%1000)/100),
+               f1_1k =((f1_10%100)/10), f1_01k=(f1_10%10);
+    wire [3:0] f2_100=(f2_10/1000),     f2_10k=((f2_10%1000)/100),
+               f2_1k =((f2_10%100)/10), f2_01k=(f2_10%10);
+    wire [3:0] f3_100=(f3_10/1000),     f3_10k=((f3_10%1000)/100),
+               f3_1k =((f3_10%100)/10), f3_01k=(f3_10%10);
+
+    //============================================================
+    // 幅值转换: mag→mV→V (同draw_text的cal_upp)
+    //============================================================
+    function [15:0] to_mv(input [21:0] m);
+        reg [31:0] p;
+    begin
+        if (m < 22'd1720) to_mv = 16'd0;
+        else begin
+            p = (m * 32'd508) / 32'd25000;
+            to_mv = (p >= 32'd35) ? (p[15:0] - 16'd35) : 16'd0;
+        end
+    end
+    endfunction
+    wire [15:0] v1_mv=to_mv(mag1), v2_mv=to_mv(mag2), v3_mv=to_mv(mag3);
+    wire [3:0] v1_i=v1_mv/1000, v1_d1=(v1_mv%1000)/100, v1_d2=(v1_mv%100)/10;
+    wire [3:0] v2_i=v2_mv/1000, v2_d1=(v2_mv%1000)/100, v2_d2=(v2_mv%100)/10;
+    wire [3:0] v3_i=v3_mv/1000, v3_d1=(v3_mv%1000)/100, v3_d2=(v3_mv%100)/10;
+
+    function [7:0] d2a; input [3:0] n; begin d2a=(n<=9)?(8'd48+n):8'd32; end endfunction
+
+    //============================================================
+    // 文字渲染 (char_rom, 16×16点阵)
+    //============================================================
+    wire [4:0] r_lsb=row[4:0];
+    wire [3:0] c_lsb=col[3:0];
+    wire [5:0] c_x=col[9:4];      // 字符列 0-49
+    wire [5:0] c_y=row[9:5];      // 字符行 0-14
+
+    // 频率文字 (row 416~447, c_y=13): "XXX.XK"
+    wire f_row    = (c_y == 6'd13);
+    wire f1_col   = (c_x >= 6'd16 && c_x <= 6'd20);  // bar1: "200.0"
+    wire f2_col   = (c_x >= 6'd26 && c_x <= 6'd30);  // bar2: "400.0"
+    wire f3_col   = (c_x >= 6'd35 && c_x <= 6'd39);  // bar3: "600.0"
+    wire [2:0] f1_idx = c_x[2:0] - 3'd0;  // rel 0-4
+    wire [2:0] f2_idx = c_x[2:0] - 3'd2;  // rel 0-4
+    wire [2:0] f3_idx = c_x[2:0] - 3'd3;  // rel 0-4
+
+    wire [7:0] f1_ascii = (f1_idx==0)?((f1_100>0)?d2a(f1_100):" "):
+                          (f1_idx==1)?((f1_100>0||f1_10k>0)?d2a(f1_10k):" "):
+                          (f1_idx==2)?d2a(f1_1k):
+                          (f1_idx==3)?".":d2a(f1_01k);
+    wire [7:0] f2_ascii = (f2_idx==0)?((f2_100>0)?d2a(f2_100):" "):
+                          (f2_idx==1)?((f2_100>0||f2_10k>0)?d2a(f2_10k):" "):
+                          (f2_idx==2)?d2a(f2_1k):
+                          (f2_idx==3)?".":d2a(f2_01k);
+    wire [7:0] f3_ascii = (f3_idx==0)?((f3_100>0)?d2a(f3_100):" "):
+                          (f3_idx==1)?((f3_100>0||f3_10k>0)?d2a(f3_10k):" "):
+                          (f3_idx==2)?d2a(f3_1k):
+                          (f3_idx==3)?".":d2a(f3_01k);
+
+    // 幅值文字 (row 272~303, c_y=8): "X.XXV"
+    wire a_row    = (c_y == 6'd8);
+    wire a1_col   = (c_x >= 6'd17 && c_x <= 6'd21);
+    wire a2_col   = (c_x >= 6'd27 && c_x <= 6'd31);
+    wire a3_col   = (c_x >= 6'd36 && c_x <= 6'd40);
+    wire [2:0] a1_idx = c_x[2:0] - 3'd1;
+    wire [2:0] a2_idx = c_x[2:0] - 3'd3;
+    wire [2:0] a3_idx = c_x[2:0] - 3'd4;
+
+    wire [7:0] a1_ascii = (a1_idx==0)?d2a(v1_i):
+                          (a1_idx==1)?".":
+                          (a1_idx==2)?d2a(v1_d1):
+                          (a1_idx==3)?d2a(v1_d2):"V";
+    wire [7:0] a2_ascii = (a2_idx==0)?d2a(v2_i):
+                          (a2_idx==1)?".":
+                          (a2_idx==2)?d2a(v2_d1):
+                          (a2_idx==3)?d2a(v2_d2):"V";
+    wire [7:0] a3_ascii = (a3_idx==0)?d2a(v3_i):
+                          (a3_idx==1)?".":
+                          (a3_idx==2)?d2a(v3_d1):
+                          (a3_idx==3)?d2a(v3_d2):"V";
+
+    // 选择当前像素的ASCII字符
+    wire [7:0] ascii = (f_row && f1_col) ? f1_ascii :
+                       (f_row && f2_col) ? f2_ascii :
+                       (f_row && f3_col) ? f3_ascii :
+                       (a_row && a1_col) ? a1_ascii :
+                       (a_row && a2_col) ? a2_ascii :
+                       (a_row && a3_col) ? a3_ascii : 8'd32;
+
+    wire [7:0] rom_out;
+    char_rom u_rom(.ascii(ascii),.row_in({1'b0,r_lsb[3:1]}),.pixels(rom_out));
+    wire text_on = (r_lsb<5'd16) && rom_out[c_lsb[3:1]^3'd7] && ((f_row)||(a_row));
+
+    // 频率后缀 "K" (固定位置, 在数字右边)
+    wire k1_on = f_row && (c_x==6'd21) && (r_lsb>=4&&r_lsb<=12);
+    wire k2_on = f_row && (c_x==6'd31) && (r_lsb>=4&&r_lsb<=12);
+    wire k3_on = f_row && (c_x==6'd40) && (r_lsb>=4&&r_lsb<=12);
+
+    assign rgb565 = text_on||k1_on||k2_on||k3_on ? 16'hFFFF :
+                    bar_pixel ? bar_rgb : 16'h0000;
 endmodule
