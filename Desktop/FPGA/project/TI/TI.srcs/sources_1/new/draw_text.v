@@ -31,7 +31,7 @@ module draw_text (
     wire [31:0] sq3 = u3_mv * u3_mv;
     wire [31:0] sum_sq = sq1 + sq2 + sq3;
     wire [15:0] sqrt_val = int_sqrt(sum_sq);
-    wire [31:0] ur_mv = (sqrt_val * 32'd7071) / 32'd10000;  // 振幅→RMS: /√2
+    wire [31:0] ur_mv = (sqrt_val * 32'd3536) / 32'd10000;  // Upp→RMS: /(2√2)
 
     // 频率: "XXX.XkHz"
     wire [3:0] f3=f_khz/1000, f2=(f_khz%1000)/100, f1=(f_khz%100)/10, f0=f_khz%10;
