@@ -24,7 +24,14 @@ module draw_text (
     wire [31:0] u1_mv = u1_mv_raw / 32'd19;          // 19倍运放修正
     wire [31:0] u2_mv = u2_mv_raw / 32'd19;
     wire [31:0] u3_mv = u3_mv_raw / 32'd19;
-    wire [31:0] ur_mv = (u1_mv * 32'd3536) / 32'd10000;
+
+    // 真有效值: √(U1²+U2²+U3²) × 1/(2√2)
+    wire [31:0] sq1 = u1_mv * u1_mv;
+    wire [31:0] sq2 = u2_mv * u2_mv;
+    wire [31:0] sq3 = u3_mv * u3_mv;
+    wire [31:0] sum_sq = sq1 + sq2 + sq3;
+    wire [15:0] sqrt_val = int_sqrt(sum_sq);
+    wire [31:0] ur_mv = (sqrt_val * 32'd3536) / 32'd10000;
 
     // 频率: "XXX.XkHz"
     wire [3:0] f3=f_khz/1000, f2=(f_khz%1000)/100, f1=(f_khz%100)/10, f0=f_khz%10;
@@ -38,6 +45,24 @@ module draw_text (
                v3_t  =(u3_mv%100)/10, v3_u =u3_mv%10;
     wire [3:0] vr_k  = ur_mv/1000, vr_h =(ur_mv%1000)/100,
                vr_t  =(ur_mv%100)/10, vr_u =ur_mv%10;
+    // 整数开根号 (逐位算法, 16级流水展开为组合逻辑)
+    function [15:0] int_sqrt(input [31:0] x);
+        reg [15:0] q; reg [31:0] r; reg [31:0] t; integer i;
+    begin
+        q = 0; r = 0;
+        for (i = 15; i >= 0; i = i - 1) begin
+            t = {r[29:0], q[15], 2'b01};
+            r = {r[29:0], 1'b0, x[2*i+1], x[2*i]};
+            q = {q[14:0], 1'b0};
+            if (r >= t) begin
+                r = r - t;
+                q[0] = 1'b1;
+            end
+        end
+        int_sqrt = q;
+    end
+    endfunction
+
     function [7:0] d2a; input [3:0] n; begin d2a = (n<=9)?(8'd48+n):8'd32; end endfunction
 
     // 6行文字 (16×16点阵, 间距16px, P1/Urms互换, mV单位)
