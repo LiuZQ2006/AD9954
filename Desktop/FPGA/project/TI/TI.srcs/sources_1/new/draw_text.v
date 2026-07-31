@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 //
-// draw_text: 显示频率/Upp/Urms (用Calculate的bin/mag实时�?)
+// draw_text: 显示频率/Upp/Urms (用Calculate的bin/mag实时�??)
 //
 module draw_text (
     input  wire [9:0]  row, col,
@@ -8,15 +8,15 @@ module draw_text (
     input  wire [21:0] mag1, mag2, mag3,
     output wire [15:0] rgb565
 );
-    wire [5:0] char_x = col[9:4]; wire [5:0] char_y = row[9:4];   // 32px行距
+    wire [5:0] char_x = col[9:4]; wire [5:0] char_y = row[9:5];   // 32px行距
     wire [3:0] col_lsb = col[3:0]; wire [4:0] row_lsb = row[4:0];
 
-    // 数�?�计�?
+    // 数�?�计�??
     wire [12:0] f_khz = bin1[13:1];
     function [31:0] cal_upp; input [21:0] m;
         reg [31:0] p; begin
             if (m < 22'd1720) cal_upp = 32'd0;
-            else begin p = (m * 32'd20340) / 32'd1000000; cal_upp = (p >= 32'd35) ? (p - 32'd35) : 32'd0; end
+            else begin p = (m * 32'd508) / 32'd25000; cal_upp = (p >= 32'd35) ? (p - 32'd35) : 32'd0; end
     end endfunction
     wire [31:0] u1_mv = cal_upp(mag1);
     wire [31:0] u2_mv = cal_upp(mag2);
@@ -33,7 +33,7 @@ module draw_text (
     wire [3:0] vr_int=ur_mv/1000, vr_d1=(ur_mv%1000)/100, vr_d2=(ur_mv%100)/10;
     function [7:0] d2a; input [3:0] n; begin d2a = (n<=9)?(8'd48+n):8'd32; end endfunction
 
-    // 6行文�?
+    // 6行文�??
     wire [7:0] l0[0:15], l1[0:15], l2[0:15], l3[0:15], l4[0:15], l5[0:15];
     // Line0: "Freq:XXX.XkHz"
     assign l0[0]="F";assign l0[1]="r";assign l0[2]="e";assign l0[3]="q";assign l0[4]=":";

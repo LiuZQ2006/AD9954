@@ -11,7 +11,7 @@ module draw_ctrl (
     wire left_col  = (col < 10'd180);                     // 左180列=文字
     wire right_col = (col >= 10'd240);                    // 右560列=波形/频谱
     wire gap_col   = (col >= 10'd180 && col < 10'd240);   // 60列空白间隙
-    wire top_half  = (row < 10'd280);                     // 上半=波形, 下半=频谱
+    wire top_half  = (row < 10'd260);                     // 上半波形/下半频谱
 
     wire [15:0] pixel = gap_col   ? 16'h0000 :
                         left_col  ? text_pixel :

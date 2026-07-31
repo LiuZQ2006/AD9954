@@ -1,5 +1,5 @@
 `timescale 1ns / 1ps
-// draw_spectrum: 频谱柱状图 (全高200行, 紧凑对称间距)
+// draw_spectrum: 频谱柱状�? (全高200�?, 紧凑对称间距)
 module draw_spectrum (
     input  wire [9:0]  row, col,
     input  wire [21:0] mag1, mag2, mag3,
@@ -10,11 +10,14 @@ module draw_spectrum (
     localparam MAX_MAG = 22'd200000;
 
     function [9:0] get_h(input [21:0] m);
+        reg [31:0] prod;
     begin
         if (m > MAX_MAG) get_h = max_h;
+        else if (m == 0) get_h = 10'd0;
         else begin
-            get_h = (m * max_h) / MAX_MAG;
-            if (get_h < 5 && m > 0) get_h = 10'd5;  // 最小5行
+            prod = m * 32'd220;          // 32位乘防溢�?
+            get_h = prod / MAX_MAG;
+            if (get_h < 2) get_h = 10'd2;
         end
     end
     endfunction
@@ -24,7 +27,7 @@ module draw_spectrum (
     wire [9:0] top2=(h2>bottom)?10'd0:(bottom-h2+1);
     wire [9:0] top3=(h3>bottom)?10'd0:(bottom-h3+1);
 
-    // 更窄40px柱, 均匀分布
+    // 更窄40px�?, 均匀分布
     wire in_bar1=(col>=280&&col<320)&&(row>=top1&&row<=bottom);
     wire in_bar2=(col>=420&&col<460)&&(row>=top2&&row<=bottom);
     wire in_bar3=(col>=560&&col<600)&&(row>=top3&&row<=bottom);
