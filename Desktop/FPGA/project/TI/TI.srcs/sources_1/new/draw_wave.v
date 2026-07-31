@@ -17,24 +17,31 @@ module draw_wave (
 );
 
     //============================================================
-    // 周期计算: period = 8192 / bin1
+    // 周期计算: period = 8192 / bin1 (≤512)
+    //   1T: 显示 buffer[0:period-1]
+    //   3T: 显示 buffer[0:period-1] 循环3次 (地址模period)
     //============================================================
     wire [13:0] period_raw = (bin1 > 0) ? (14'd8192 / bin1) : 14'd512;
-    wire [13:0] period = (period_raw > 14'd512) ? 14'd512 : period_raw;
-    wire [13:0] total_pts = mode ? ((period * 14'd3 > 14'd512) ? 14'd512 : period * 14'd3) : period;
+    wire [13:0] period     = (period_raw > 14'd512) ? 14'd512 : period_raw;
+    wire [13:0] period_x2  = {period[12:0], 1'b0};             // period*2
+    wire [13:0] total_pts  = mode ? (period * 14'd3) : period;  // 不截断
 
     //============================================================
     // Stage1: col → 小数索引 (整数+分数)
-    // 波形可见区 col≥240(560列), 映射到 buffer[0:total_pts-1]
+    // 波形可见区 col≥240(560列), 映射到 [0, total_pts-1]
     //============================================================
     wire [9:0]  wave_col   = (col >= 10'd240) ? (col - 10'd240) : 10'd0;
     wire [23:0] col_ext    = {14'd0, wave_col};
-    wire [31:0] idx_temp   = col_ext * {18'd0, total_pts};       // ≤ 559×512 ≈ 286k
+    wire [31:0] idx_temp   = col_ext * {18'd0, total_pts};       // ≤ 559×1536 ≈ 859k
     wire [31:0] idx_scaled = (idx_temp * 10'd256) / 20'd560;     // 分数×256, 560可见列
     wire [13:0] idx_int    = idx_scaled[21:8];                    // 整数部分
     wire [7:0]  idx_frac   = idx_scaled[7:0];                    // 分数(0-255)
 
-    wire [13:0] idx_next = (idx_int < 14'd510) ? (idx_int + 14'd1) : 14'd510;
+    // 地址模period循环: 支持3T模式下重复读取同一周期
+    wire [13:0] addr_a = (idx_int >= period_x2) ? (idx_int - period_x2) :
+                         (idx_int >= period)    ? (idx_int - period)      : idx_int;
+    wire [13:0] next_a = (addr_a >= period - 14'd1) ? 14'd0 : (addr_a + 14'd1);
+    wire [13:0] idx_next = {1'b0, next_a};
 
     //============================================================
     // Stage2: 双级流水线 (BRAM读延迟1拍 → 数据和分数需对齐)
@@ -54,8 +61,8 @@ module draw_wave (
             smp_a       <= 8'd0;  smp_b       <= 8'd0;
             frac_r      <= 8'd0;  row_r       <= 10'd0;
         end else begin
-            // Stage A: 设置BRAM地址 (BRAM寄存器在adc_spi_packer捕获)
-            bram_addr_a <= idx_int[8:0];
+            // Stage A: 设置BRAM地址 (循环映射, BRAM寄存器在adc_spi_packer捕获)
+            bram_addr_a <= addr_a[8:0];
             bram_addr_b <= idx_next[8:0];
             frac_p1     <= idx_frac;
             row_p1      <= row;
