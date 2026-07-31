@@ -8,8 +8,8 @@ module draw_text (
     input  wire [21:0] mag1, mag2, mag3,
     output wire [15:0] rgb565
 );
-    wire [5:0] char_x = col[9:4]; wire [5:0] char_y = row[9:4];   // 16px行距, 30行
-    wire [4:0] col_lsb = col[4:0]; wire [4:0] row_lsb = row[4:0];  // 32px字宽高
+    wire [5:0] char_x = col[9:4]; wire [5:0] char_y = row[9:5];   // 32px行距, 15行
+    wire [3:0] col_lsb = col[3:0]; wire [4:0] row_lsb = row[4:0];  // 16px宽, 32px高
 
     // 数�?�计�??
     wire [12:0] f_khz = bin1[13:1];
@@ -57,17 +57,17 @@ module draw_text (
     assign l5[0]="M";assign l5[1]="o";assign l5[2]="d";assign l5[3]="e";assign l5[4]=":";
     assign l5[5]="3";assign l5[6]="T";
 
-    // 大字: 32×32点阵 (2倍缩放), 行距增大
+    // 大字: 16×32点阵 (宽不变, 高2倍), 行距32px
     wire [5:0] line = (char_y==6'd0) ? 6'd0 :    // Freq   row 0-31
-                      (char_y==6'd3) ? 6'd1 :    // Urms   row 48-79
-                      (char_y==6'd5) ? 6'd2 :    // P1     row 80-111
-                      (char_y==6'd7) ? 6'd3 :    // P2     row 112-143
-                      (char_y==6'd9) ? 6'd4 :    // P3     row 144-175
-                      (char_y==6'd11)? 6'd5 : 6'd63;  // Mode row 176-207
+                      (char_y==6'd2) ? 6'd1 :    // Urms   row 64-95
+                      (char_y==6'd4) ? 6'd2 :    // P1     row 128-159
+                      (char_y==6'd6) ? 6'd3 :    // P2     row 192-223
+                      (char_y==6'd8) ? 6'd4 :    // P3     row 256-287
+                      (char_y==6'd10)? 6'd5 : 6'd63;  // Mode row 320-351
     wire [7:0] ascii = (line==0)?l0[char_x]:(line==1)?l1[char_x]:(line==2)?l2[char_x]:
                        (line==3)?l3[char_x]:(line==4)?l4[char_x]:(line==5)?l5[char_x]:" ";
     wire [7:0] rom_out;
     char_rom u_rom(.ascii(ascii),.row_in({1'b0,row_lsb[4:2]}),.pixels(rom_out));
-    wire pixel_on = (row_lsb<6'd32) && rom_out[col_lsb[4:2]^3'd7];
+    wire pixel_on = (row_lsb<6'd32) && rom_out[col_lsb[3:1]^3'd7];
     assign rgb565 = pixel_on ? 16'hFFFF : 16'h0000;
 endmodule
